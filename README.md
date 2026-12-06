@@ -9,7 +9,7 @@ Un assistente AI che vive dentro Home Assistant. Gli parli dalla barra laterale 
 
 | Provider | Cosa serve | Note |
 | --- | --- | --- |
-| Abbonamento Claude (Pro/Max) | Add-on "HA Butler – Claude Code" (Home Assistant OS o Supervised) | Fai login una volta con `claude auth login` nel terminale dell'add-on |
+| Abbonamento Claude (Pro/Max) | Add-on "HA Butler Claude Code" (Home Assistant OS o Supervised) | Fai login una volta con `claude auth login` nel terminale dell'add-on |
 | Piano ChatGPT | Account ChatGPT | Pulsante "Continue with ChatGPT" durante la configurazione |
 | Modello locale | Ollama, LM Studio, vLLM o simili | Indirizzo compatibile OpenAI, es. `http://192.168.1.10:11434/v1` |
 | Claude o OpenAI con API key | Una API key | Alternativa a consumo |
@@ -38,7 +38,7 @@ Requisiti: Home Assistant 2026.12 o successivo.
 ### Abbonamento Claude
 
 1. *Impostazioni > Componenti aggiuntivi > Store > ⋮ > Repository* e aggiungi `https://github.com/nazarenodistefano/ha-butler`.
-2. Installa e avvia **HA Butler – Claude Code**, apri il suo terminale e lancia `claude auth login`.
+2. Installa e avvia **HA Butler Claude Code**, apri il suo terminale e lancia `claude auth login`.
 3. Home Assistant propone HA Butler già collegato all'add-on: conferma.
 
 ## Sviluppo
