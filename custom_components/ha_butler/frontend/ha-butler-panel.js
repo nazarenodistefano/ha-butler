@@ -14,6 +14,7 @@ function md(text) {
         : esc(part)
             .replace(/`([^`]+)`/g, "<code>$1</code>")
             .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+            .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<i>$2</i>")
             .replace(/\n/g, "<br>")
     )
     .join("");
@@ -72,22 +73,32 @@ class HaButlerPanel extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (!this._rendered) this._render();
+    this._syncMenu();
   }
 
   set narrow(v) {
     this._narrow = v;
+    this._syncMenu();
+  }
+
+  _syncMenu() {
+    const menu = this.shadowRoot.getElementById("menu");
+    if (!menu) return;
+    menu.hass = this._hass;
+    menu.narrow = this._narrow;
+    menu.style.display = this._narrow ? "" : "none";
   }
 
   _render() {
     this._rendered = true;
     this.shadowRoot.innerHTML = `
       <style>
-        :host { display: flex; flex-direction: column; height: 100%; background: var(--primary-background-color); color: var(--primary-text-color); font-family: var(--paper-font-body1_-_font-family, sans-serif); }
+        :host { display: flex; min-width: 0; overflow: hidden; flex-direction: column; height: 100%; background: var(--primary-background-color); color: var(--primary-text-color); font-family: var(--paper-font-body1_-_font-family, sans-serif); }
         header { display: flex; align-items: center; gap: 12px; padding: 0 16px; height: 56px; background: var(--app-header-background-color, var(--primary-color)); color: var(--app-header-text-color, #fff); }
         header h1 { font-size: 20px; font-weight: 400; margin: 0; flex: 1; }
         header button { background: none; border: 1px solid currentColor; color: inherit; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
         #log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; max-width: 900px; width: 100%; margin: 0 auto; box-sizing: border-box; }
-        .msg { padding: 10px 14px; border-radius: 12px; max-width: 85%; line-height: 1.45; overflow-wrap: anywhere; }
+        .msg { box-sizing: border-box; padding: 10px 14px; border-radius: 12px; max-width: 85%; line-height: 1.45; overflow-wrap: anywhere; }
         .user { align-self: flex-end; background: var(--primary-color); color: var(--text-primary-color, #fff); }
         .assistant { align-self: flex-start; background: var(--card-background-color); box-shadow: var(--ha-card-box-shadow, 0 1px 2px rgba(0,0,0,.15)); }
         .tool { align-self: flex-start; font-size: 12px; color: var(--secondary-text-color); }
@@ -96,7 +107,7 @@ class HaButlerPanel extends HTMLElement {
         .approval.done { border-color: var(--divider-color); opacity: .8; }
         .approval h3 { margin: 0 0 4px; font-size: 15px; }
         .approval small { color: var(--secondary-text-color); }
-        pre { background: var(--code-editor-background-color, rgba(127,127,127,.12)); padding: 10px; border-radius: 8px; overflow-x: auto; font-size: 12.5px; max-height: 360px; }
+        pre { white-space: pre-wrap; word-break: break-word; background: var(--code-editor-background-color, rgba(127,127,127,.12)); padding: 10px; border-radius: 8px; overflow-x: auto; font-size: 12.5px; max-height: 360px; }
         code { background: rgba(127,127,127,.15); padding: 1px 4px; border-radius: 4px; }
         .actions { display: flex; gap: 8px; margin-top: 8px; }
         .actions button { border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 14px; }
@@ -109,6 +120,7 @@ class HaButlerPanel extends HTMLElement {
         .empty { color: var(--secondary-text-color); text-align: center; margin-top: 15vh; }
       </style>
       <header>
+        <ha-menu-button id="menu"></ha-menu-button>
         <h1>HA Butler</h1>
         <button id="new">Nuova chat</button>
       </header>
