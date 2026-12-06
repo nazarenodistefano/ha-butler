@@ -2,6 +2,8 @@
 
 Un assistente AI che vive dentro Home Assistant. Gli parli dalla barra laterale e lui legge i sensori, crea automazioni e dashboard e ti guida nell'aggiunta dei dispositivi. **Ogni modifica ti viene mostrata prima e si applica solo quando premi "Approva".**
 
+> **Dopo il download da HACS riavvia Home Assistant** (*Impostazioni > Sistema > ⏻ Riavvia*), poi aggiungi HA Butler da *Dispositivi e servizi*. Finché non riavvii, il pulsante "Configura" risponde con l'errore *"Invalid handler specified"*: Home Assistant carica le nuove integrazioni solo all'avvio.
+
 ## Come funziona
 
 - **Pannello "Butler"** nella barra laterale (solo amministratori): chat, anteprima di ogni modifica, pulsanti Approva / Rifiuta.
@@ -31,7 +33,7 @@ Le approvazioni sono applicate dentro Home Assistant per tutti i provider, anche
 
 Requisiti: Home Assistant 2026.12 o successivo.
 
-1. In HACS aggiungi questo repository come *Custom repository* (categoria Integration) e installa **HA Butler**. Riavvia Home Assistant.
+1. In HACS aggiungi questo repository come *Custom repository* (categoria Integration) e installa **HA Butler**. **Riavvia Home Assistant** prima di configurarlo.
 2. *Impostazioni > Dispositivi e servizi > Aggiungi integrazione > HA Butler* e scegli il provider.
 3. Apri **Butler** nella barra laterale e premi **Installa ha-mcp**, poi **Riavvia Home Assistant** e infine **Completa la configurazione**. L'ultimo passo crea un token "HA Butler (ha-mcp)" del tuo account, che trovi e puoi revocare nel profilo, sezione Sicurezza.
 
