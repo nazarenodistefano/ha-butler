@@ -266,7 +266,6 @@ async def test_claude_code_tools_go_through_mcp_with_approval(hass, hass_client_
     CALLS.clear()
     assert await async_setup_component(hass, "conversation", {})
     llm.async_register_api(hass, FakeMcpApi(hass=hass, id="ha_mcp_tools-x-toolsearch", name="HA-MCP"))
-    http = await hass_client_no_auth()
     seen: dict = {}
 
     class FakeClaudeCode:
@@ -300,6 +299,8 @@ async def test_claude_code_tools_go_through_mcp_with_approval(hass, hass_client_
     with patch("custom_components.ha_butler.ClaudeCodeProvider", return_value=FakeClaudeCode()):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
+        # Start the HTTP test server only after every component registered its views.
+        http = await hass_client_no_auth()
 
         ws = await hass_ws_client(hass)
         await ws.send_json({"id": 1, "type": "ha_butler/chat", "message": "crea un'automazione"})
