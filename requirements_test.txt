@@ -1,7 +1,8 @@
-pytest-homeassistant-custom-component
-home-assistant-frontend
-hassil
-home-assistant-intents
+pytest-homeassistant-custom-component==0.13.316
+# Pinned to what the conversation component of that Home Assistant release requires.
+home-assistant-frontend==20260128.6
+hassil==3.5.0
+home-assistant-intents==2026.1.28
 anthropic>=0.75.0
 openai>=2.0.0
 ruff
