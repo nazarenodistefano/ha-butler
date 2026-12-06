@@ -1,0 +1,243 @@
+// HA Butler panel: chat, previews of each change, Approva / Rifiuta.
+// Plain web component, no build step.
+
+const esc = (s) =>
+  String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+// Minimal Markdown: code blocks, inline code, bold, line breaks.
+function md(text) {
+  const parts = String(text).split(/```(?:\w+)?\n?/);
+  return parts
+    .map((part, i) =>
+      i % 2
+        ? `<pre>${esc(part)}</pre>`
+        : esc(part)
+            .replace(/`([^`]+)`/g, "<code>$1</code>")
+            .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+            .replace(/\n/g, "<br>")
+    )
+    .join("");
+}
+
+// Show tool arguments as readable YAML-like text.
+function toYaml(value, indent = "") {
+  if (value === null || value === undefined) return "null";
+  if (Array.isArray(value)) {
+    if (!value.length) return "[]";
+    return value
+      .map((v) => `\n${indent}- ${typeof v === "object" && v !== null ? toYaml(v, indent + "  ").trimStart() : toYaml(v)}`)
+      .join("");
+  }
+  if (typeof value === "object") {
+    const keys = Object.keys(value);
+    if (!keys.length) return "{}";
+    return keys
+      .map((k) => {
+        const v = value[k];
+        const nested = typeof v === "object" && v !== null && (Array.isArray(v) ? v.length : Object.keys(v).length);
+        return `\n${indent}${k}:${nested ? toYaml(v, indent + "  ") : " " + toYaml(v, indent + "  ")}`;
+      })
+      .join("");
+  }
+  if (typeof value === "string" && value.includes("\n")) {
+    return "|\n" + value.split("\n").map((l) => indent + "  " + l).join("\n");
+  }
+  return typeof value === "string" ? value : JSON.stringify(value);
+}
+
+const TOOL_LABELS = {
+  ha_config_set_automation: "Crea o modifica un'automazione",
+  ha_config_remove_automation: "Elimina un'automazione",
+  ha_config_set_dashboard: "Crea o modifica una dashboard",
+  ha_config_delete_dashboard: "Elimina una dashboard",
+  ha_config_set_script: "Crea o modifica uno script",
+  ha_config_set_scene: "Crea o modifica una scena",
+  ha_config_set_helper: "Crea o modifica un helper",
+  ha_set_integration: "Aggiunge o configura un'integrazione",
+  ha_set_device: "Modifica un dispositivo",
+  ha_set_entity: "Modifica un'entità",
+  ha_call_service: "Esegue un'azione",
+  ha_restart: "Riavvia Home Assistant",
+};
+
+class HaButlerPanel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._items = []; // {kind: user|assistant|tool|approval|error, ...}
+    this._sessionId = null;
+    this._busy = false;
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._rendered) this._render();
+  }
+
+  set narrow(v) {
+    this._narrow = v;
+  }
+
+  _render() {
+    this._rendered = true;
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host { display: flex; flex-direction: column; height: 100%; background: var(--primary-background-color); color: var(--primary-text-color); font-family: var(--paper-font-body1_-_font-family, sans-serif); }
+        header { display: flex; align-items: center; gap: 12px; padding: 0 16px; height: 56px; background: var(--app-header-background-color, var(--primary-color)); color: var(--app-header-text-color, #fff); }
+        header h1 { font-size: 20px; font-weight: 400; margin: 0; flex: 1; }
+        header button { background: none; border: 1px solid currentColor; color: inherit; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+        #log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; max-width: 900px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+        .msg { padding: 10px 14px; border-radius: 12px; max-width: 85%; line-height: 1.45; overflow-wrap: anywhere; }
+        .user { align-self: flex-end; background: var(--primary-color); color: var(--text-primary-color, #fff); }
+        .assistant { align-self: flex-start; background: var(--card-background-color); box-shadow: var(--ha-card-box-shadow, 0 1px 2px rgba(0,0,0,.15)); }
+        .tool { align-self: flex-start; font-size: 12px; color: var(--secondary-text-color); }
+        .error { align-self: stretch; background: var(--error-color, #db4437); color: #fff; }
+        .approval { align-self: stretch; background: var(--card-background-color); border: 2px solid var(--warning-color, #ffa600); border-radius: 12px; padding: 12px 14px; }
+        .approval.done { border-color: var(--divider-color); opacity: .8; }
+        .approval h3 { margin: 0 0 4px; font-size: 15px; }
+        .approval small { color: var(--secondary-text-color); }
+        pre { background: var(--code-editor-background-color, rgba(127,127,127,.12)); padding: 10px; border-radius: 8px; overflow-x: auto; font-size: 12.5px; max-height: 360px; }
+        code { background: rgba(127,127,127,.15); padding: 1px 4px; border-radius: 4px; }
+        .actions { display: flex; gap: 8px; margin-top: 8px; }
+        .actions button { border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 14px; }
+        .ok { background: var(--success-color, #43a047); color: #fff; }
+        .no { background: var(--secondary-background-color); color: var(--primary-text-color); }
+        form { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--divider-color); max-width: 900px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+        textarea { flex: 1; resize: none; min-height: 44px; max-height: 160px; padding: 10px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--card-background-color); color: inherit; font: inherit; }
+        form button { border: none; border-radius: 8px; padding: 0 18px; background: var(--primary-color); color: var(--text-primary-color, #fff); cursor: pointer; }
+        form button:disabled { opacity: .5; cursor: default; }
+        .empty { color: var(--secondary-text-color); text-align: center; margin-top: 15vh; }
+      </style>
+      <header>
+        <h1>HA Butler</h1>
+        <button id="new">Nuova chat</button>
+      </header>
+      <div id="log"></div>
+      <form id="form">
+        <textarea id="input" placeholder="Chiedi qualcosa: &quot;crea un'automazione che spegne le luci alle 23&quot;"></textarea>
+        <button id="send" type="submit">Invia</button>
+      </form>`;
+    this._log = this.shadowRoot.getElementById("log");
+    this._input = this.shadowRoot.getElementById("input");
+    this._send = this.shadowRoot.getElementById("send");
+    this.shadowRoot.getElementById("form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      this._submit();
+    });
+    this._input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        this._submit();
+      }
+    });
+    this.shadowRoot.getElementById("new").addEventListener("click", () => this._reset());
+    this._log.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-req]");
+      if (btn) this._answer(btn.dataset.req, btn.dataset.ok === "1");
+    });
+    this._draw();
+  }
+
+  _draw() {
+    if (!this._items.length) {
+      this._log.innerHTML = `<div class="empty">Ciao! Posso leggere i sensori, creare automazioni e dashboard e aiutarti ad aggiungere dispositivi.<br>Ogni modifica ti verrà mostrata prima di essere applicata.</div>`;
+    } else {
+      this._log.innerHTML = this._items.map((it) => this._itemHtml(it)).join("");
+    }
+    this._log.scrollTop = this._log.scrollHeight;
+    this._send.disabled = this._busy;
+  }
+
+  _itemHtml(it) {
+    switch (it.kind) {
+      case "user":
+        return `<div class="msg user">${esc(it.text)}</div>`;
+      case "assistant":
+        return `<div class="msg assistant">${md(it.text)}</div>`;
+      case "tool":
+        return `<div class="tool">⚙ ${esc(it.tool)}</div>`;
+      case "error":
+        return `<div class="msg error">${esc(it.text)}</div>`;
+      case "approval": {
+        const label = TOOL_LABELS[it.tool] || "Modifica richiesta";
+        const state =
+          it.approved === undefined
+            ? `<div class="actions"><button class="ok" data-req="${it.id}" data-ok="1">Approva</button><button class="no" data-req="${it.id}" data-ok="0">Rifiuta</button></div>`
+            : `<small>${it.approved ? "Approvata" : "Rifiutata"}</small>`;
+        return `<div class="approval ${it.approved === undefined ? "" : "done"}">
+          <h3>${esc(label)}</h3><small>${esc(it.tool)}</small>
+          <pre>${esc(toYaml(it.args).trim())}</pre>${state}</div>`;
+      }
+      default:
+        return "";
+    }
+  }
+
+  async _submit() {
+    const text = this._input.value.trim();
+    if (!text || this._busy) return;
+    this._input.value = "";
+    this._items.push({ kind: "user", text });
+    this._busy = true;
+    this._draw();
+    try {
+      const msg = { type: "ha_butler/chat", message: text };
+      if (this._sessionId) msg.session_id = this._sessionId;
+      let unsub;
+      unsub = await this._hass.connection.subscribeMessage((ev) => this._onEvent(ev, () => unsub && unsub()), msg);
+    } catch (err) {
+      this._items.push({ kind: "error", text: err.message || String(err) });
+      this._busy = false;
+      this._draw();
+    }
+  }
+
+  _onEvent(ev, stop) {
+    switch (ev.type) {
+      case "text":
+        this._items.push({ kind: "assistant", text: ev.text });
+        break;
+      case "tool":
+        this._items.push({ kind: "tool", tool: ev.tool });
+        break;
+      case "approval_request":
+        this._items.push({ kind: "approval", id: ev.request_id, tool: ev.tool, args: ev.args });
+        break;
+      case "approval_result": {
+        const item = this._items.find((i) => i.kind === "approval" && i.id === ev.request_id);
+        if (item) item.approved = ev.approved;
+        break;
+      }
+      case "error":
+        this._items.push({ kind: "error", text: ev.message });
+        break;
+      case "done":
+        this._sessionId = ev.session_id;
+        this._busy = false;
+        stop();
+        break;
+    }
+    this._draw();
+  }
+
+  async _answer(requestId, approved) {
+    try {
+      await this._hass.callWS({ type: "ha_butler/approve", request_id: requestId, approved });
+    } catch (err) {
+      this._items.push({ kind: "error", text: err.message || String(err) });
+      this._draw();
+    }
+  }
+
+  async _reset() {
+    if (this._sessionId) {
+      await this._hass.callWS({ type: "ha_butler/reset", session_id: this._sessionId }).catch(() => {});
+    }
+    this._sessionId = null;
+    this._items = [];
+    this._busy = false;
+    this._draw();
+  }
+}
+
+customElements.define("ha-butler-panel", HaButlerPanel);

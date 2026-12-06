@@ -1,0 +1,27 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Collega un provider AI",
+        "description": "HA Butler usa la tua API key. Per automazioni, dashboard e dispositivi installa anche l'integrazione HA-MCP.",
+        "data": { "provider": "Provider", "api_key": "API key" }
+      },
+      "model": { "title": "Scegli il modello", "data": { "model": "Modello" } }
+    },
+    "error": { "invalid_auth": "La API key non funziona con questo provider" },
+    "abort": { "single_instance_allowed": "HA Butler è già configurato" }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "model": "Modello",
+          "confirm_device_control": "Chiedi conferma anche per i comandi ai dispositivi (accendi, spegni...)"
+        }
+      }
+    }
+  },
+  "selector": {
+    "provider": { "options": { "anthropic": "Claude (Anthropic)", "openai": "OpenAI" } }
+  }
+}

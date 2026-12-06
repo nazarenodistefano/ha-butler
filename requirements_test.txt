@@ -1,0 +1,7 @@
+pytest-homeassistant-custom-component
+home-assistant-frontend
+hassil
+home-assistant-intents
+anthropic>=0.75.0
+openai>=2.0.0
+ruff
