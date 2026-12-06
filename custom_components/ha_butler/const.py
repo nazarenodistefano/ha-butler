@@ -8,15 +8,32 @@ CONF_PROVIDER = "provider"
 CONF_API_KEY = "api_key"
 CONF_MODEL = "model"
 CONF_CONFIRM_DEVICE_CONTROL = "confirm_device_control"
+CONF_BASE_URL = "base_url"
+CONF_CALLBACK_URL = "callback_url"
+CONF_BRIDGE_URL = "bridge_url"
+CONF_BRIDGE_TOKEN = "bridge_token"
+CONF_HOST_ID = "host_id"
+CONF_CLIENT_ID = "client_id"
+CONF_ACCOUNT = "account"
 
 PROVIDER_ANTHROPIC = "anthropic"
 PROVIDER_OPENAI = "openai"
-PROVIDERS = [PROVIDER_ANTHROPIC, PROVIDER_OPENAI]
+PROVIDER_CHATGPT = "chatgpt"
+PROVIDER_LOCAL = "local"
+PROVIDER_CLAUDE_CODE = "claude_code"
+PROVIDERS = [PROVIDER_CLAUDE_CODE, PROVIDER_CHATGPT, PROVIDER_ANTHROPIC, PROVIDER_OPENAI, PROVIDER_LOCAL]
+# Providers that bill the user's subscription instead of an API key.
+SUBSCRIPTION_PROVIDERS = (PROVIDER_CLAUDE_CODE, PROVIDER_CHATGPT)
 
 DEFAULT_MODELS = {
     PROVIDER_ANTHROPIC: "claude-opus-5-5",
     PROVIDER_OPENAI: "",
+    PROVIDER_CHATGPT: "",
+    PROVIDER_LOCAL: "",
+    # Empty = the default model of the user's Claude plan in Claude Code.
+    PROVIDER_CLAUDE_CODE: "",
 }
+DEFAULT_LOCAL_URL = "http://homeassistant.local:11434/v1"
 
 # Claude models that accept the server-side refusal fallback ("default" form).
 ANTHROPIC_FALLBACK_MODELS = (
@@ -35,7 +52,8 @@ ASSIST_API_ID = "assist"
 PANEL_URL = "ha-butler"
 PANEL_COMPONENT = "ha-butler-panel"
 STATIC_URL = "/ha_butler_static"
+MCP_PATH = "/api/ha_butler/mcp"
 
 MAX_TOOL_ROUNDS = 25
 APPROVAL_TIMEOUT_SECONDS = 600
-VERSION = "0.1.0"
+VERSION = "0.2.0"

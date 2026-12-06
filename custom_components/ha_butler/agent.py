@@ -13,7 +13,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from .const import APPROVAL_TIMEOUT_SECONDS, MAX_TOOL_ROUNDS
 from .policy import effective_tool, needs_approval
-from .providers import Provider, ProviderError
+from .providers import ProviderError
 from .tools import Toolbox, async_get_toolbox
 
 _LOGGER = logging.getLogger(__name__)
@@ -71,7 +71,7 @@ class ButlerSession:
     def __init__(
         self,
         hass: HomeAssistant,
-        provider: Provider,
+        provider: Any,
         approvals: ApprovalRegistry,
         *,
         user_id: str | None,
@@ -84,10 +84,14 @@ class ButlerSession:
         self.user_id = user_id
         self.confirm_device_control = confirm_device_control
         self._lock = asyncio.Lock()
+        # Set while a message is being handled (used by the MCP endpoint).
+        self._toolbox: Toolbox | None = None
+        self._emit: Emit | None = None
 
     async def async_send(self, text: str, emit: Emit) -> None:
         """Handle one user message, streaming events to the panel."""
         async with self._lock:
+            self._emit = emit
             try:
                 await self._run(text, emit)
             except (ProviderError, HomeAssistantError) as err:
@@ -95,13 +99,23 @@ class ButlerSession:
             except Exception:  # noqa: BLE001 - never leave the panel hanging
                 _LOGGER.exception("Butler conversation failed")
                 emit({"type": "error", "message": "Errore inatteso, vedi i log di Home Assistant"})
+            finally:
+                self._toolbox = None
+                self._emit = None
             emit({"type": "done", "session_id": self.id})
 
     async def _run(self, text: str, emit: Emit) -> None:
         # The tool list can change (ha-mcp updates, settings), so fetch it per message.
         toolbox = await async_get_toolbox(self.hass, self.user_id)
+        self._toolbox = toolbox
         system = SYSTEM_PROMPT + ("" if toolbox.using_ha_mcp else NO_HA_MCP_NOTE)
         system += "\n\n" + toolbox.prompt
+
+        if getattr(self.provider, "runs_own_loop", False):
+            # Claude Code drives the loop and calls tools through our MCP endpoint.
+            await self.provider.async_run(self, text, system, emit)
+            return
+
         specs = toolbox.specs()
 
         self.provider.add_user(text)
@@ -117,6 +131,17 @@ class ButlerSession:
             outputs = [await self._call(toolbox, call.id, call.name, call.args, emit) for call in result.tool_calls]
             self.provider.add_tool_results(outputs)
         emit({"type": "error", "message": "Troppi passaggi: interrotto per sicurezza"})
+
+    async def async_tool_specs(self) -> list:
+        """Tools for the MCP endpoint (only while a message is being handled)."""
+        return self._toolbox.specs() if self._toolbox else []
+
+    async def async_external_call(self, name: str, args: dict[str, Any]) -> tuple[str, bool]:
+        """A tool call coming from Claude Code, with the same approval rules."""
+        if self._toolbox is None or self._emit is None:
+            return '{"error": "Nessuna richiesta in corso"}', True
+        _, content, is_error = await self._call(self._toolbox, "", name, args, self._emit)
+        return content, is_error
 
     async def _call(
         self, toolbox: Toolbox, call_id: str, name: str, args: dict[str, Any], emit: Emit

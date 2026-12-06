@@ -1,0 +1,7 @@
+configuration:
+  model:
+    name: Model
+    description: Optional. A Claude Code model alias (opus, sonnet, haiku) or full model name. Empty uses your plan's default.
+  ha_url:
+    name: Home Assistant address
+    description: How the add-on reaches Home Assistant. Leave the default unless you changed it.

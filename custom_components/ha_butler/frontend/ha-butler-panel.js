@@ -46,6 +46,9 @@ function toYaml(value, indent = "") {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
+const MANAGE_USAGE_URL = "https://chatgpt.com/";
+const CHATGPT_WELCOME_KEY = "ha-butler-chatgpt-welcome-seen";
+
 const TOOL_LABELS = {
   ha_config_set_automation: "Crea o modifica un'automazione",
   ha_config_remove_automation: "Elimina un'automazione",
@@ -72,7 +75,11 @@ class HaButlerPanel extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    if (!this._rendered) this._render();
+    if (!this._rendered) {
+      this._render();
+      this._loadInfo();
+      this._loadSetup();
+    }
     this._syncMenu();
   }
 
@@ -117,14 +124,37 @@ class HaButlerPanel extends HTMLElement {
         textarea { flex: 1; resize: none; min-height: 44px; max-height: 160px; padding: 10px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--card-background-color); color: inherit; font: inherit; }
         form button { border: none; border-radius: 8px; padding: 0 18px; background: var(--primary-color); color: var(--text-primary-color, #fff); cursor: pointer; }
         form button:disabled { opacity: .5; cursor: default; }
+        .badge { font-size: 12px; opacity: .9; border: 1px solid currentColor; border-radius: 10px; padding: 2px 8px; }
+        .plan { max-width: 900px; width: 100%; margin: 0 auto; box-sizing: border-box; padding: 6px 16px 0; font-size: 12px; color: var(--secondary-text-color); display: none; }
+        .plan a { color: var(--primary-color); }
+        .modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; z-index: 10; }
+        .modal div { background: var(--card-background-color); color: var(--primary-text-color); border-radius: 12px; padding: 20px; max-width: 420px; margin: 16px; line-height: 1.45; }
+        .modal h2 { margin: 0 0 8px; font-size: 18px; }
+        .modal button { margin-top: 12px; border: none; border-radius: 6px; padding: 8px 16px; background: #000; color: #fff; cursor: pointer; }
+        .setup { max-width: 900px; width: 100%; margin: 8px auto 0; box-sizing: border-box; padding: 0 16px; display: none; }
+        .setup > div { background: var(--card-background-color); border-left: 4px solid var(--info-color, #039be5); border-radius: 8px; padding: 10px 14px; font-size: 14px; line-height: 1.45; box-shadow: var(--ha-card-box-shadow, 0 1px 2px rgba(0,0,0,.15)); }
+        .setup button { margin-top: 8px; border: none; border-radius: 6px; padding: 8px 14px; background: var(--primary-color); color: var(--text-primary-color, #fff); cursor: pointer; }
+        .setup button:disabled { opacity: .6; cursor: default; }
+        .setup .err { color: var(--error-color, #db4437); margin-top: 6px; }
+        .setup a { color: var(--primary-color); }
         .empty { color: var(--secondary-text-color); text-align: center; margin-top: 15vh; }
       </style>
       <header>
         <ha-menu-button id="menu"></ha-menu-button>
         <h1>HA Butler</h1>
+        <span class="badge" id="badge" hidden></span>
         <button id="new">Nuova chat</button>
       </header>
+      <div class="setup" id="setup"></div>
       <div id="log"></div>
+      <div class="plan" id="plan">Using ChatGPT plan · <a href="${MANAGE_USAGE_URL}" target="_blank" rel="noreferrer">Manage usage</a></div>
+      <div class="modal" id="welcome"><div>
+        <h2>Stai usando il tuo piano ChatGPT</h2>
+        Le richieste idonee di HA Butler usano il tuo piano ChatGPT e contano sui suoi limiti di utilizzo. Puoi gestirlo nelle impostazioni di ChatGPT
+        (<a href="${MANAGE_USAGE_URL}" target="_blank" rel="noreferrer">Manage usage</a>).
+        HA Butler non ha abbonamenti propri.
+        <br><button id="gotit">Got it</button>
+      </div></div>
       <form id="form">
         <textarea id="input" placeholder="Chiedi qualcosa: &quot;crea un'automazione che spegne le luci alle 23&quot;"></textarea>
         <button id="send" type="submit">Invia</button>
@@ -142,12 +172,98 @@ class HaButlerPanel extends HTMLElement {
         this._submit();
       }
     });
+    this.shadowRoot.getElementById("gotit").addEventListener("click", () => {
+      localStorage.setItem(CHATGPT_WELCOME_KEY, "1");
+      this.shadowRoot.getElementById("welcome").style.display = "none";
+    });
     this.shadowRoot.getElementById("new").addEventListener("click", () => this._reset());
+    this.shadowRoot.getElementById("setup").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-act]");
+      if (btn) this._setupAction(btn.dataset.act);
+    });
     this._log.addEventListener("click", (e) => {
       const btn = e.target.closest("button[data-req]");
       if (btn) this._answer(btn.dataset.req, btn.dataset.ok === "1");
     });
     this._draw();
+  }
+
+  async _loadSetup() {
+    clearTimeout(this._setupTimer);
+    try {
+      this._setup = await this._hass.callWS({ type: "ha_butler/ha_mcp/status" });
+    } catch (err) {
+      return; // Older backend: no automatic ha-mcp setup.
+    }
+    this._drawSetup();
+    if (this._setup.state === "starting") {
+      this._setupTimer = setTimeout(() => this._loadSetup(), 5000);
+    }
+  }
+
+  _drawSetup() {
+    const box = this.shadowRoot.getElementById("setup");
+    const st = this._setup || {};
+    const link = `<a href="${st.repo_url}" target="_blank" rel="noreferrer">ha-mcp</a>`;
+    const busy = this._setupBusy ? "disabled" : "";
+    let html = "";
+    if (st.state === "not_installed") {
+      html = `<b>Attiva gli strumenti completi.</b> Per creare automazioni, dashboard e gestire i dispositivi HA Butler usa ${link} (open source, licenza MIT). Lo scarico e lo installo io, poi serve un riavvio.
+        <br><button data-act="install" ${busy}>${this._setupBusy ? "Installazione…" : "Installa ha-mcp"}</button>`;
+    } else if (st.state === "needs_restart") {
+      html = `<b>Manca solo un riavvio.</b> ${link} ${st.installed_version || ""} è pronto: riavvia Home Assistant per attivarlo.
+        <br><button data-act="restart" ${busy}>${this._setupBusy ? "Riavvio…" : "Riavvia Home Assistant"}</button>`;
+    } else if (st.state === "needs_setup") {
+      html = `<b>Ultimo passo.</b> Collego ${link} a Home Assistant con un token del tuo account amministratore, solo in locale e senza accesso remoto. Lo trovi (e puoi revocarlo) nel tuo profilo, sezione Sicurezza.
+        <br><button data-act="configure" ${busy}>${this._setupBusy ? "Configurazione…" : "Completa la configurazione"}</button>`;
+    } else if (st.state === "starting") {
+      html = `${link} si sta avviando (la prima volta può volerci qualche minuto)…`;
+    } else if (st.state === "unsupported") {
+      html = `${link} richiede Home Assistant ${st.min_ha} o successivo (hai ${st.ha_version}). Finché non aggiorni posso solo comandare i dispositivi.`;
+    } else if (st.state === "ready" && st.update_available) {
+      html = `È disponibile ${link} ${st.pinned_version} (hai ${st.installed_version}).
+        <br><button data-act="install" ${busy}>${this._setupBusy ? "Aggiornamento…" : "Aggiorna ha-mcp"}</button>`;
+    }
+    if (html && this._setupError) html += `<div class="err">${esc(this._setupError)}</div>`;
+    box.innerHTML = html ? `<div>${html}</div>` : "";
+    box.style.display = html ? "block" : "none";
+  }
+
+  async _setupAction(act) {
+    if (this._setupBusy) return;
+    this._setupBusy = true;
+    this._setupError = null;
+    this._drawSetup();
+    try {
+      if (act === "restart") {
+        await this._hass.callService("homeassistant", "restart", {});
+        return; // The page reconnects after the restart and loads the status again.
+      }
+      this._setup = await this._hass.callWS({ type: `ha_butler/ha_mcp/${act}` });
+    } catch (err) {
+      this._setupError = err.message || String(err);
+    } finally {
+      this._setupBusy = false;
+    }
+    this._loadSetup();
+  }
+
+  async _loadInfo() {
+    try {
+      const info = await this._hass.callWS({ type: "ha_butler/info" });
+      if (!info.configured) return;
+      const badge = this.shadowRoot.getElementById("badge");
+      badge.textContent = info.model ? `${info.label} · ${info.model}` : info.label;
+      badge.hidden = false;
+      if (info.provider === "chatgpt") {
+        this.shadowRoot.getElementById("plan").style.display = "block";
+        if (!localStorage.getItem(CHATGPT_WELCOME_KEY)) {
+          this.shadowRoot.getElementById("welcome").style.display = "flex";
+        }
+      }
+    } catch (err) {
+      // Older backend without ha_butler/info: no badge.
+    }
   }
 
   _draw() {

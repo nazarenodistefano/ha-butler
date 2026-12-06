@@ -82,9 +82,9 @@ async def test_config_flow(hass: HomeAssistant) -> None:
         patch("custom_components.ha_butler.async_setup_entry", return_value=True),
     ):
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"provider": "anthropic", "api_key": "sk-test"}
-        )
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"provider": "anthropic"})
+        assert result["step_id"] == "api_key"
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"api_key": "sk-test"})
         assert result["step_id"] == "model"
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {"model": "claude-opus-5-5"})
     assert result["type"] == "create_entry"
@@ -94,9 +94,8 @@ async def test_config_flow(hass: HomeAssistant) -> None:
 async def test_config_flow_bad_key(hass: HomeAssistant) -> None:
     with patch("custom_components.ha_butler.config_flow.async_create_client", side_effect=Exception("401")):
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"provider": "openai", "api_key": "bad"}
-        )
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"provider": "openai"})
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"api_key": "bad"})
     assert result["errors"] == {"base": "invalid_auth"}
 
 

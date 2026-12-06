@@ -1,13 +1,26 @@
 {
   "domain": "ha_butler",
   "name": "HA Butler",
-  "after_dependencies": ["ha_mcp_tools"],
-  "codeowners": ["@nazarenodistefano"],
+  "after_dependencies": [
+    "ha_mcp_tools"
+  ],
+  "codeowners": [
+    "@nazarenodistefano"
+  ],
   "config_flow": true,
-  "dependencies": ["conversation", "frontend", "http", "panel_custom", "websocket_api"],
+  "dependencies": [
+    "conversation",
+    "frontend",
+    "http",
+    "panel_custom",
+    "websocket_api"
+  ],
   "documentation": "https://github.com/nazarenodistefano/ha-butler",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/nazarenodistefano/ha-butler/issues",
-  "requirements": ["anthropic>=0.75.0", "openai>=2.0.0"],
-  "version": "0.1.0"
+  "requirements": [
+    "anthropic>=0.75.0",
+    "openai>=2.0.0"
+  ],
+  "version": "0.2.0"
 }

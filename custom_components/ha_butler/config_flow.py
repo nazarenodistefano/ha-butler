@@ -1,7 +1,8 @@
-"""Config flow: choose Claude or OpenAI, paste the API key, pick a model."""
+"""Config flow: pick how Butler talks to an AI, then the model."""
 
 from __future__ import annotations
 
+import secrets
 from typing import Any
 
 import voluptuous as vol
@@ -17,19 +18,48 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
+from .chatgpt import (
+    ChatGPTAuthError,
+    async_finish_sign_in,
+    async_list_plan_models,
+    build_authorize_url,
+    new_host_id,
+    new_pkce,
+)
+from .claude_code import async_check_bridge
 from .const import (
+    CONF_ACCOUNT,
     CONF_API_KEY,
+    CONF_BASE_URL,
+    CONF_BRIDGE_TOKEN,
+    CONF_BRIDGE_URL,
+    CONF_CALLBACK_URL,
+    CONF_CLIENT_ID,
     CONF_CONFIRM_DEVICE_CONTROL,
+    CONF_HOST_ID,
     CONF_MODEL,
     CONF_PROVIDER,
+    DEFAULT_LOCAL_URL,
     DEFAULT_MODELS,
     DOMAIN,
     PROVIDER_ANTHROPIC,
+    PROVIDER_CHATGPT,
+    PROVIDER_CLAUDE_CODE,
+    PROVIDER_LOCAL,
+    PROVIDER_OPENAI,
     PROVIDERS,
 )
 from .providers import async_create_client, async_list_models
 
-TITLES = {PROVIDER_ANTHROPIC: "HA Butler (Claude)", "openai": "HA Butler (OpenAI)"}
+TITLES = {
+    PROVIDER_CLAUDE_CODE: "HA Butler (abbonamento Claude)",
+    PROVIDER_CHATGPT: "HA Butler (piano ChatGPT)",
+    PROVIDER_ANTHROPIC: "HA Butler (Claude API)",
+    PROVIDER_OPENAI: "HA Butler (OpenAI API)",
+    PROVIDER_LOCAL: "HA Butler (modello locale)",
+}
+CLAUDE_CODE_MODELS = ["", "opus", "sonnet", "haiku"]
+PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 
 def _default_model(provider: str, models: list[str]) -> str:
@@ -47,51 +77,186 @@ class ButlerConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._data: dict[str, Any] = {}
         self._models: list[str] = []
+        self._oauth: dict[str, str] = {}
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if self._async_current_entries():
             return self.async_abort(reason="single_instance_allowed")
-        errors: dict[str, str] = {}
         if user_input is not None:
-            try:
-                client = await async_create_client(self.hass, user_input[CONF_PROVIDER], user_input[CONF_API_KEY])
-                self._models = await async_list_models(client, user_input[CONF_PROVIDER])
-            except Exception:  # noqa: BLE001 - any failure means the key does not work
-                errors["base"] = "invalid_auth"
-            else:
-                self._data = user_input
-                return await self.async_step_model()
-
+            self._data = {CONF_PROVIDER: user_input[CONF_PROVIDER]}
+            step = {
+                PROVIDER_ANTHROPIC: self.async_step_api_key,
+                PROVIDER_OPENAI: self.async_step_api_key,
+                PROVIDER_LOCAL: self.async_step_local,
+                PROVIDER_CHATGPT: self.async_step_chatgpt,
+                PROVIDER_CLAUDE_CODE: self.async_step_claude_code,
+            }[user_input[CONF_PROVIDER]]
+            return await step()
         return self.async_show_form(
             step_id="user",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_PROVIDER, default=PROVIDER_ANTHROPIC): SelectSelector(
+                    vol.Required(CONF_PROVIDER, default=PROVIDER_CLAUDE_CODE): SelectSelector(
                         SelectSelectorConfig(
-                            options=PROVIDERS,
-                            translation_key="provider",
-                            mode=SelectSelectorMode.LIST,
+                            options=PROVIDERS, translation_key="provider", mode=SelectSelectorMode.LIST
                         )
-                    ),
-                    vol.Required(CONF_API_KEY): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+                    )
+                }
+            ),
+        )
+
+    # API key: Claude or OpenAI
+
+    async def async_step_api_key(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            provider = self._data[CONF_PROVIDER]
+            try:
+                client = await async_create_client(self.hass, provider, user_input[CONF_API_KEY])
+                self._models = await async_list_models(client, provider)
+            except Exception:  # noqa: BLE001 - any failure means the key does not work
+                errors["base"] = "invalid_auth"
+            else:
+                self._data.update(user_input)
+                return await self.async_step_model()
+        return self.async_show_form(
+            step_id="api_key", data_schema=vol.Schema({vol.Required(CONF_API_KEY): PASSWORD}), errors=errors
+        )
+
+    # Ollama, LM Studio, llama.cpp, vLLM... (OpenAI-compatible)
+
+    async def async_step_local(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                client = await async_create_client(
+                    self.hass, PROVIDER_LOCAL, user_input.get(CONF_API_KEY), user_input[CONF_BASE_URL]
+                )
+                self._models = await async_list_models(client, PROVIDER_LOCAL)
+            except Exception:  # noqa: BLE001
+                errors["base"] = "cannot_connect"
+            else:
+                self._data.update(user_input)
+                return await self.async_step_model()
+        return self.async_show_form(
+            step_id="local",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_BASE_URL, default=DEFAULT_LOCAL_URL): str,
+                    vol.Optional(CONF_API_KEY): PASSWORD,
                 }
             ),
             errors=errors,
         )
+
+    # Sign in with ChatGPT (plan usage)
+
+    async def async_step_chatgpt(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if not self._oauth:
+            verifier, challenge = new_pkce()
+            self._oauth = {
+                "host_id": new_host_id(),
+                "state": secrets.token_urlsafe(24),
+                "nonce": secrets.token_urlsafe(24),
+                "verifier": verifier,
+                "challenge": challenge,
+            }
+        if user_input is not None:
+            try:
+                record = await async_finish_sign_in(
+                    self.hass,
+                    host_id=self._oauth["host_id"],
+                    callback_url=user_input[CONF_CALLBACK_URL],
+                    state=self._oauth["state"],
+                    nonce=self._oauth["nonce"],
+                    verifier=self._oauth["verifier"],
+                )
+                self._models = await async_list_plan_models(self.hass, record["access_token"])
+            except ChatGPTAuthError as err:
+                errors["base"] = str(err)
+                if str(err) in ("invalid_grant", "bad_state"):
+                    self._oauth = {}  # start over with a fresh link
+            except Exception:  # noqa: BLE001
+                errors["base"] = "auth_failed"
+            else:
+                self._data.update(
+                    {
+                        CONF_HOST_ID: record["host_id"],
+                        CONF_CLIENT_ID: record["client_id"],
+                        CONF_ACCOUNT: record["email"],
+                    }
+                )
+                return await self.async_step_model()
+            if not self._oauth:
+                return await self.async_step_chatgpt()
+        url = build_authorize_url(
+            host_id=self._oauth["host_id"],
+            state=self._oauth["state"],
+            nonce=self._oauth["nonce"],
+            challenge=self._oauth["challenge"],
+        )
+        return self.async_show_form(
+            step_id="chatgpt",
+            data_schema=vol.Schema({vol.Required(CONF_CALLBACK_URL): str}),
+            description_placeholders={"auth_url": url},
+            errors=errors,
+        )
+
+    # Claude subscription through the Claude Code add-on
+
+    async def async_step_hassio(self, discovery_info: Any) -> ConfigFlowResult:
+        """The add-on announced itself through the Supervisor."""
+        await self.async_set_unique_id(DOMAIN)
+        self._abort_if_unique_id_configured()
+        config = discovery_info.config
+        self._data = {
+            CONF_PROVIDER: PROVIDER_CLAUDE_CODE,
+            CONF_BRIDGE_URL: f"http://{config['host']}:{config['port']}",
+            CONF_BRIDGE_TOKEN: config["token"],
+        }
+        return await self.async_step_claude_code()
+
+    async def async_step_claude_code(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                health = await async_check_bridge(self.hass, user_input[CONF_BRIDGE_URL], user_input[CONF_BRIDGE_TOKEN])
+            except Exception:  # noqa: BLE001
+                errors["base"] = "cannot_connect"
+            else:
+                if not health.get("logged_in"):
+                    errors["base"] = "claude_not_logged_in"
+                else:
+                    self._data.update(user_input)
+                    self._models = CLAUDE_CODE_MODELS
+                    return await self.async_step_model()
+        return self.async_show_form(
+            step_id="claude_code",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_BRIDGE_URL, default=self._data.get(CONF_BRIDGE_URL, "")): str,
+                    vol.Required(CONF_BRIDGE_TOKEN, default=self._data.get(CONF_BRIDGE_TOKEN, "")): PASSWORD,
+                }
+            ),
+            errors=errors,
+        )
+
+    # Model, for every provider
 
     async def async_step_model(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         provider = self._data[CONF_PROVIDER]
         if user_input is not None:
             return self.async_create_entry(
                 title=TITLES.get(provider, "HA Butler"),
-                data={**self._data, CONF_MODEL: user_input[CONF_MODEL]},
+                data={**self._data, CONF_MODEL: user_input.get(CONF_MODEL, "")},
             )
         return self.async_show_form(
             step_id="model",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_MODEL, default=_default_model(provider, self._models)): SelectSelector(
-                        SelectSelectorConfig(options=self._models, custom_value=True, sort=True)
+                    vol.Optional(CONF_MODEL, default=_default_model(provider, self._models)): SelectSelector(
+                        SelectSelectorConfig(options=self._models, custom_value=True)
                     )
                 }
             ),
@@ -114,7 +279,7 @@ class ButlerOptionsFlow(OptionsFlow):
             step_id="init",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_MODEL, default=current.get(CONF_MODEL, "")): str,
+                    vol.Optional(CONF_MODEL, default=current.get(CONF_MODEL, "")): str,
                     vol.Required(
                         CONF_CONFIRM_DEVICE_CONTROL,
                         default=current.get(CONF_CONFIRM_DEVICE_CONTROL, False),

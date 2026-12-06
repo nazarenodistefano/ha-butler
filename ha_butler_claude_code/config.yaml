@@ -1,0 +1,23 @@
+name: HA Butler Claude Code
+version: "0.2.0"
+slug: ha_butler_claude_code
+description: Use your Claude subscription in HA Butler, through the official Claude Code
+url: https://github.com/nazarenodistefano/ha-butler
+arch:
+  - aarch64
+  - amd64
+init: false
+ingress: true
+ingress_port: 7681
+panel_icon: mdi:robot-happy-outline
+panel_title: Claude Code
+panel_admin: true
+hassio_api: true
+discovery:
+  - ha_butler
+options:
+  model: ""
+  ha_url: "http://homeassistant:8123"
+schema:
+  model: "str?"
+  ha_url: url

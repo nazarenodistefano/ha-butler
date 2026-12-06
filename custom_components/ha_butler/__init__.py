@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+import secrets
+from typing import Any
 
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
@@ -12,18 +15,27 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 
 from .agent import ApprovalRegistry, ButlerSession
+from .chatgpt import ChatGPTAuth, ChatGPTProvider
+from .claude_code import ClaudeCodeProvider
 from .const import (
     CONF_API_KEY,
+    CONF_BASE_URL,
+    CONF_BRIDGE_TOKEN,
+    CONF_BRIDGE_URL,
     CONF_CONFIRM_DEVICE_CONTROL,
+    CONF_HOST_ID,
     CONF_MODEL,
     CONF_PROVIDER,
     DEFAULT_MODELS,
     DOMAIN,
     PANEL_COMPONENT,
     PANEL_URL,
+    PROVIDER_CHATGPT,
+    PROVIDER_CLAUDE_CODE,
     STATIC_URL,
     VERSION,
 )
+from .mcp_server import ButlerMcpView
 from .providers import async_create_client, create_provider
 from .websocket_api import async_register_websocket_commands
 
@@ -36,17 +48,19 @@ type ButlerConfigEntry = ConfigEntry[ButlerData]
 class ButlerData:
     """Runtime state of the integration."""
 
-    client: object
     provider: str
     model: str
     confirm_device_control: bool
+    make_provider: Callable[[], Any]
+    mcp_secret: str = field(default_factory=lambda: secrets.token_urlsafe(32))
     approvals: ApprovalRegistry = field(default_factory=ApprovalRegistry)
     sessions: dict[str, ButlerSession] = field(default_factory=dict)
+    sign_out: Callable[[], Any] | None = None
 
     def new_session(self, hass: HomeAssistant, user_id: str | None) -> ButlerSession:
         session = ButlerSession(
             hass,
-            create_provider(self.provider, self.client, self.model),
+            self.make_provider(),
             self.approvals,
             user_id=user_id,
             confirm_device_control=self.confirm_device_control,
@@ -56,8 +70,9 @@ class ButlerData:
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
-    """Register the websocket commands and panel files once."""
+    """Register the websocket commands, MCP endpoint and panel files once."""
     async_register_websocket_commands(hass)
+    hass.http.register_view(ButlerMcpView(hass))
     await hass.http.async_register_static_paths(
         [StaticPathConfig(STATIC_URL, str(Path(__file__).parent / "frontend"), cache_headers=False)]
     )
@@ -66,14 +81,34 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ButlerConfigEntry) -> bool:
     """Set up from a config entry."""
-    provider = entry.data[CONF_PROVIDER]
-    client = await async_create_client(hass, provider, entry.data[CONF_API_KEY])
-    entry.runtime_data = ButlerData(
-        client=client,
+    settings = {**entry.data, **entry.options}
+    provider = settings[CONF_PROVIDER]
+    model = settings.get(CONF_MODEL) or DEFAULT_MODELS.get(provider, "")
+    data: ButlerData
+
+    if provider == PROVIDER_CHATGPT:
+        auth = ChatGPTAuth(hass, settings[CONF_HOST_ID])
+        await auth.async_access_token()  # fails early if the sign-in expired
+        make = lambda: ChatGPTProvider(hass, auth, model)  # noqa: E731
+        sign_out = auth.async_sign_out
+    elif provider == PROVIDER_CLAUDE_CODE:
+        make = lambda: ClaudeCodeProvider(  # noqa: E731
+            hass, settings[CONF_BRIDGE_URL], settings[CONF_BRIDGE_TOKEN], model, data.mcp_secret
+        )
+        sign_out = None
+    else:
+        client = await async_create_client(hass, provider, settings.get(CONF_API_KEY), settings.get(CONF_BASE_URL))
+        make = lambda: create_provider(provider, client, model)  # noqa: E731
+        sign_out = None
+
+    data = ButlerData(
         provider=provider,
-        model=entry.options.get(CONF_MODEL) or entry.data.get(CONF_MODEL) or DEFAULT_MODELS[provider],
-        confirm_device_control=entry.options.get(CONF_CONFIRM_DEVICE_CONTROL, False),
+        model=model,
+        confirm_device_control=settings.get(CONF_CONFIRM_DEVICE_CONTROL, False),
+        make_provider=make,
+        sign_out=sign_out,
     )
+    entry.runtime_data = data
 
     await panel_custom.async_register_panel(
         hass,
@@ -97,3 +132,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ButlerConfigEntry) -> b
     """Remove the panel."""
     frontend.async_remove_panel(hass, PANEL_URL)
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ButlerConfigEntry) -> None:
+    """Sign out of ChatGPT when the integration is deleted."""
+    if entry.data.get(CONF_PROVIDER) == PROVIDER_CHATGPT:
+        await ChatGPTAuth(hass, entry.data[CONF_HOST_ID]).async_sign_out()
