@@ -2,14 +2,63 @@
   "config": {
     "step": {
       "user": {
-        "title": "Collega un provider AI",
-        "description": "HA Butler usa la tua API key. Per automazioni, dashboard e dispositivi installa anche l'integrazione HA-MCP.",
-        "data": { "provider": "Provider", "api_key": "API key" }
+        "title": "Come deve parlare Butler con l'AI?",
+        "description": "Con un abbonamento non serve nessuna API key. Per automazioni, dashboard e dispositivi installa anche l'integrazione HA-MCP.",
+        "data": {
+          "provider": "Collegamento"
+        }
       },
-      "model": { "title": "Scegli il modello", "data": { "model": "Modello" } }
+      "api_key": {
+        "title": "API key",
+        "data": {
+          "api_key": "API key"
+        }
+      },
+      "local": {
+        "title": "Modello locale",
+        "description": "Indirizzo di un server compatibile OpenAI: Ollama (http://HOST:11434/v1), LM Studio (http://HOST:1234/v1), llama.cpp, vLLM. Scegli un modello che supporti le chiamate agli strumenti (tool calling).",
+        "data": {
+          "base_url": "Indirizzo del server",
+          "api_key": "API key (facoltativa)"
+        }
+      },
+      "chatgpt": {
+        "title": "Continua con ChatGPT",
+        "description": "Le richieste idonee useranno il tuo piano ChatGPT (Go, Plus o Pro). Puoi gestirlo nelle impostazioni di ChatGPT.\n\n1. [Continua con ChatGPT]({auth_url}) e accedi.\n2. Alla fine il browser apre un indirizzo che inizia con http://127.0.0.1:1455 e non si carica: è normale.\n3. Copia l'indirizzo completo dalla barra e incollalo qui.",
+        "data": {
+          "callback_url": "Indirizzo dopo l'accesso"
+        }
+      },
+      "claude_code": {
+        "title": "Abbonamento Claude (add-on Claude Code)",
+        "description": "Installa e avvia l'add-on HA Butler Claude Code, aprilo e accedi al tuo account Claude con `claude auth login`. Indirizzo e token sono nel log dell'add-on (si compilano da soli quando l'add-on viene trovato).",
+        "data": {
+          "bridge_url": "Indirizzo dell'add-on",
+          "bridge_token": "Token dell'add-on"
+        }
+      },
+      "model": {
+        "title": "Scegli il modello",
+        "data": {
+          "model": "Modello"
+        }
+      }
     },
-    "error": { "invalid_auth": "La API key non funziona con questo provider" },
-    "abort": { "single_instance_allowed": "HA Butler è già configurato" }
+    "error": {
+      "invalid_auth": "La API key non funziona con questo provider",
+      "cannot_connect": "Impossibile raggiungere il server a questo indirizzo",
+      "claude_not_logged_in": "L'add-on è avviato ma Claude Code non ha ancora fatto l'accesso: apri l'add-on ed esegui claude auth login",
+      "bad_state": "Questo indirizzo è di un accesso precedente: usa il nuovo link",
+      "bad_callback": "Non sembra l'indirizzo dopo l'accesso: copia tutta la barra degli indirizzi",
+      "access_denied": "L'accesso non è stato consentito in ChatGPT",
+      "no_plan_access": "Questo account ChatGPT non può condividere il piano con le app (serve Go, Plus o Pro)",
+      "invalid_grant": "L'accesso è scaduto: usa il nuovo link e riprova",
+      "auth_failed": "Accesso non riuscito, riprova"
+    },
+    "abort": {
+      "single_instance_allowed": "HA Butler è già configurato",
+      "already_configured": "HA Butler è già configurato"
+    }
   },
   "options": {
     "step": {
@@ -22,6 +71,14 @@
     }
   },
   "selector": {
-    "provider": { "options": { "anthropic": "Claude (Anthropic)", "openai": "OpenAI" } }
+    "provider": {
+      "options": {
+        "claude_code": "Abbonamento Claude (add-on Claude Code)",
+        "chatgpt": "Piano ChatGPT (Continua con ChatGPT)",
+        "anthropic": "API key Claude",
+        "openai": "API key OpenAI",
+        "local": "Modello locale (Ollama, LM Studio...)"
+      }
+    }
   }
 }

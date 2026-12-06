@@ -19,6 +19,7 @@ from .const import (
     ANTHROPIC_FALLBACK_BETA,
     ANTHROPIC_FALLBACK_MODELS,
     PROVIDER_ANTHROPIC,
+    PROVIDER_LOCAL,
     PROVIDER_OPENAI,
 )
 
@@ -193,7 +194,9 @@ class OpenAIProvider(Provider):
         return result
 
 
-async def async_create_client(hass: HomeAssistant, provider: str, api_key: str) -> Any:
+async def async_create_client(
+    hass: HomeAssistant, provider: str, api_key: str | None, base_url: str | None = None
+) -> Any:
     """Create the SDK client off the event loop (it loads SSL certificates)."""
     if provider == PROVIDER_ANTHROPIC:
         import anthropic  # noqa: PLC0415
@@ -201,11 +204,17 @@ async def async_create_client(hass: HomeAssistant, provider: str, api_key: str) 
         return await hass.async_add_executor_job(
             partial(anthropic.AsyncAnthropic, api_key=api_key, http_client=get_async_client(hass))
         )
-    if provider == PROVIDER_OPENAI:
+    if provider in (PROVIDER_OPENAI, PROVIDER_LOCAL):
         import openai  # noqa: PLC0415
 
         return await hass.async_add_executor_job(
-            partial(openai.AsyncOpenAI, api_key=api_key, http_client=get_async_client(hass))
+            partial(
+                openai.AsyncOpenAI,
+                # Ollama and most local servers accept any key.
+                api_key=api_key or "local",
+                base_url=base_url or None,
+                http_client=get_async_client(hass, verify_ssl=provider != PROVIDER_LOCAL),
+            )
         )
     raise ValueError(f"Unknown provider {provider}")
 
@@ -216,11 +225,14 @@ async def async_list_models(client: Any, provider: str) -> list[str]:
         page = await client.models.list(limit=100)
         return [m.id for m in page.data]
     page = await client.models.list()
-    return sorted(m.id for m in page.data if m.id.startswith(("gpt", "o")))
+    ids = sorted(m.id for m in page.data)
+    if provider == PROVIDER_OPENAI:
+        return [i for i in ids if i.startswith(("gpt", "o"))]
+    return ids
 
 
 def create_provider(provider: str, client: Any, model: str) -> Provider:
-    """Build an empty conversation for the configured provider."""
+    """Build an empty conversation for an API-based provider."""
     if provider == PROVIDER_ANTHROPIC:
         return AnthropicProvider(client, model)
     return OpenAIProvider(client, model)

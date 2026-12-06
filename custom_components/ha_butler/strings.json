@@ -2,14 +2,63 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect an AI provider",
-        "description": "HA Butler uses your API key. For automations, dashboards and devices also install the HA-MCP integration.",
-        "data": { "provider": "Provider", "api_key": "API key" }
+        "title": "How should Butler talk to an AI?",
+        "description": "Subscriptions need no API key. For automations, dashboards and devices also install the HA-MCP integration.",
+        "data": {
+          "provider": "Connection"
+        }
       },
-      "model": { "title": "Choose the model", "data": { "model": "Model" } }
+      "api_key": {
+        "title": "API key",
+        "data": {
+          "api_key": "API key"
+        }
+      },
+      "local": {
+        "title": "Local model",
+        "description": "Address of an OpenAI-compatible server: Ollama (http://HOST:11434/v1), LM Studio (http://HOST:1234/v1), llama.cpp, vLLM. Choose a model that supports tool calling.",
+        "data": {
+          "base_url": "Server address",
+          "api_key": "API key (optional)"
+        }
+      },
+      "chatgpt": {
+        "title": "Continue with ChatGPT",
+        "description": "Eligible requests will use your ChatGPT plan (Go, Plus or Pro). You can manage this in ChatGPT settings.\n\n1. [Continue with ChatGPT]({auth_url}) and sign in.\n2. At the end the browser opens an address starting with http://127.0.0.1:1455 that does not load: that is expected.\n3. Copy the whole address from the address bar and paste it here.",
+        "data": {
+          "callback_url": "Address after sign-in"
+        }
+      },
+      "claude_code": {
+        "title": "Claude subscription (Claude Code add-on)",
+        "description": "Install and start the HA Butler Claude Code add-on, open it and sign in to your Claude account with `claude auth login`. Address and token are shown in the add-on log (filled in automatically when the add-on is found).",
+        "data": {
+          "bridge_url": "Add-on address",
+          "bridge_token": "Add-on token"
+        }
+      },
+      "model": {
+        "title": "Choose the model",
+        "data": {
+          "model": "Model"
+        }
+      }
     },
-    "error": { "invalid_auth": "The API key does not work for this provider" },
-    "abort": { "single_instance_allowed": "HA Butler is already configured" }
+    "error": {
+      "invalid_auth": "The API key does not work for this provider",
+      "cannot_connect": "Cannot reach the server at this address",
+      "claude_not_logged_in": "The add-on is running but Claude Code is not signed in yet: open the add-on and run claude auth login",
+      "bad_state": "This address belongs to an older sign-in: use the new link",
+      "bad_callback": "That does not look like the address after sign-in: copy the whole address bar",
+      "access_denied": "Access was not allowed in ChatGPT",
+      "no_plan_access": "This ChatGPT account cannot share its plan with apps (Go, Plus or Pro needed)",
+      "invalid_grant": "The sign-in expired: use the new link and try again",
+      "auth_failed": "Sign-in failed, try again"
+    },
+    "abort": {
+      "single_instance_allowed": "HA Butler is already configured",
+      "already_configured": "HA Butler is already configured"
+    }
   },
   "options": {
     "step": {
@@ -22,6 +71,14 @@
     }
   },
   "selector": {
-    "provider": { "options": { "anthropic": "Claude (Anthropic)", "openai": "OpenAI" } }
+    "provider": {
+      "options": {
+        "claude_code": "Claude subscription (Claude Code add-on)",
+        "chatgpt": "ChatGPT plan (Continue with ChatGPT)",
+        "anthropic": "Claude API key",
+        "openai": "OpenAI API key",
+        "local": "Local model (Ollama, LM Studio...)"
+      }
+    }
   }
 }

@@ -9,7 +9,9 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
+from . import ha_mcp_setup
 from .const import DOMAIN
+from .ha_mcp_setup import HaMcpSetupError
 
 
 def _data(hass: HomeAssistant):
@@ -22,6 +24,39 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_chat)
     websocket_api.async_register_command(hass, ws_approve)
     websocket_api.async_register_command(hass, ws_reset)
+    websocket_api.async_register_command(hass, ws_info)
+    websocket_api.async_register_command(hass, ws_ha_mcp_status)
+    websocket_api.async_register_command(hass, ws_ha_mcp_install)
+    websocket_api.async_register_command(hass, ws_ha_mcp_configure)
+
+
+PROVIDER_LABELS = {
+    "claude_code": "Abbonamento Claude",
+    "chatgpt": "Using ChatGPT plan",
+    "anthropic": "Claude (API key)",
+    "openai": "OpenAI (API key)",
+    "local": "Modello locale",
+}
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ha_butler/info"})
+@websocket_api.require_admin
+@callback
+def ws_info(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Which provider and model the panel is talking to."""
+    data = _data(hass)
+    if data is None:
+        connection.send_result(msg["id"], {"configured": False})
+        return
+    connection.send_result(
+        msg["id"],
+        {
+            "configured": True,
+            "provider": data.provider,
+            "label": PROVIDER_LABELS.get(data.provider, data.provider),
+            "model": data.model,
+        },
+    )
 
 
 @websocket_api.websocket_command(
@@ -80,3 +115,40 @@ def ws_reset(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
     if data:
         data.sessions.pop(msg["session_id"], None)
     connection.send_result(msg["id"])
+
+
+async def _ha_mcp_reply(connection: websocket_api.ActiveConnection, msg_id: int, job) -> None:
+    try:
+        connection.send_result(msg_id, await job)
+    except HaMcpSetupError as err:
+        connection.send_error(msg_id, "ha_mcp_setup_failed", str(err))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ha_butler/ha_mcp/status"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_ha_mcp_status(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Whether ha-mcp is installed, loaded and configured."""
+    await _ha_mcp_reply(connection, msg["id"], ha_mcp_setup.async_status(hass))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ha_butler/ha_mcp/install"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_ha_mcp_install(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Download ha-mcp into custom_components (a restart loads it)."""
+    await _ha_mcp_reply(connection, msg["id"], ha_mcp_setup.async_install(hass))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ha_butler/ha_mcp/configure"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_ha_mcp_configure(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Create ha-mcp's local server entry with a token of this administrator."""
+    await _ha_mcp_reply(connection, msg["id"], ha_mcp_setup.async_configure(hass, connection.user.id))

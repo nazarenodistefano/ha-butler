@@ -5,9 +5,17 @@ Un assistente AI che vive dentro Home Assistant. Gli parli dalla barra laterale 
 ## Come funziona
 
 - **Pannello "Butler"** nella barra laterale (solo amministratori): chat, anteprima di ogni modifica, pulsanti Approva / Rifiuta.
-- **Provider AI a scelta**: Claude (Anthropic) o OpenAI, con la tua API key.
-- **Strumenti di [HA-MCP](https://github.com/homeassistant-ai/ha-mcp)**: circa 87 strumenti per automazioni, script, scene, helper, dashboard, integrazioni, dispositivi, storico e log. HA Butler li usa tramite l'API LLM di Home Assistant, senza configurazioni extra.
-- **Senza HA-MCP** funziona lo stesso, ma solo con l'API Assist integrata: legge gli stati e comanda i dispositivi, non modifica la configurazione.
+- **Si collega al tuo abbonamento o a un modello locale**:
+
+| Provider | Cosa serve | Note |
+| --- | --- | --- |
+| Abbonamento Claude (Pro/Max) | Add-on "HA Butler – Claude Code" (Home Assistant OS o Supervised) | Fai login una volta con `claude auth login` nel terminale dell'add-on |
+| Piano ChatGPT | Account ChatGPT | Pulsante "Continue with ChatGPT" durante la configurazione |
+| Modello locale | Ollama, LM Studio, vLLM o simili | Indirizzo compatibile OpenAI, es. `http://192.168.1.10:11434/v1` |
+| Claude o OpenAI con API key | Una API key | Alternativa a consumo |
+
+- **Strumenti di [ha-mcp](https://github.com/homeassistant-ai/ha-mcp)** (open source, MIT): circa 87 strumenti per automazioni, script, scene, helper, dashboard, integrazioni, dispositivi, storico e log. **Non serve installarlo a parte**: al primo avvio il pannello di HA Butler lo scarica, chiede un riavvio e lo configura da solo (solo in locale, senza accesso remoto). Se ce l'hai già, per esempio da HACS, HA Butler usa il tuo e non lo modifica.
+- **Senza ha-mcp** funziona lo stesso, ma solo con l'API Assist integrata: legge gli stati e comanda i dispositivi, non modifica la configurazione.
 
 ### Cosa richiede approvazione
 
@@ -17,25 +25,32 @@ Un assistente AI che vive dentro Home Assistant. Gli parli dalla barra laterale 
 | Comandi ai dispositivi | accendi, spegni, luminosità | Solo se attivi l'opzione |
 | Tutto il resto | automazioni, dashboard, integrazioni, servizi, riavvio | Sempre |
 
+Le approvazioni sono applicate dentro Home Assistant per tutti i provider, anche quando il modello è Claude Code.
+
 ## Installazione
 
-1. Requisiti: Home Assistant 2026.12 o successivo.
-2. Installa **HA-MCP** dal Marketplace di Home Assistant (consigliato).
-3. In HACS aggiungi questo repository come *Custom repository* (categoria Integration) e installa **HA Butler**.
-4. Riavvia Home Assistant, poi *Impostazioni > Dispositivi e servizi > Aggiungi integrazione > HA Butler*.
-5. Scegli il provider, incolla la API key e scegli il modello. Il modello predefinito per Claude è `claude-opus-5-5`.
+Requisiti: Home Assistant 2026.12 o successivo.
 
-Con Claude, HA Butler attiva il fallback automatico del server: se il modello rifiuta una richiesta per le sue regole di sicurezza, l'API riprova con un modello di riserva.
+1. In HACS aggiungi questo repository come *Custom repository* (categoria Integration) e installa **HA Butler**. Riavvia Home Assistant.
+2. *Impostazioni > Dispositivi e servizi > Aggiungi integrazione > HA Butler* e scegli il provider.
+3. Apri **Butler** nella barra laterale e premi **Installa ha-mcp**, poi **Riavvia Home Assistant** e infine **Completa la configurazione**. L'ultimo passo crea un token "HA Butler (ha-mcp)" del tuo account, che trovi e puoi revocare nel profilo, sezione Sicurezza.
+
+### Abbonamento Claude
+
+1. *Impostazioni > Componenti aggiuntivi > Store > ⋮ > Repository* e aggiungi `https://github.com/nazarenodistefano/ha-butler`.
+2. Installa e avvia **HA Butler – Claude Code**, apri il suo terminale e lancia `claude auth login`.
+3. Home Assistant propone HA Butler già collegato all'add-on: conferma.
 
 ## Sviluppo
 
 ```bash
 pip install -r requirements_test.txt
 pytest -q
+pytest -q -p no:homeassistant -o asyncio_mode=auto ha_butler_claude_code/tests
 ```
 
 ## Stato
 
-Versione 0.1 (fase 0): chat, strumenti HA-MCP, approvazioni. In arrivo: anteprima con differenze rispetto alla versione attuale, annulla, conversazioni salvate, "Sign in with ChatGPT".
+Versione 0.2: abbonamento Claude (add-on Claude Code), piano ChatGPT, modelli locali, installazione automatica di ha-mcp. In arrivo: anteprima con differenze rispetto alla versione attuale, annulla, conversazioni salvate.
 
-Licenza MIT.
+Licenza MIT. ha-mcp è un progetto separato di homeassistant-ai, con licenza MIT.
