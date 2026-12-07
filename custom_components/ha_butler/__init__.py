@@ -11,7 +11,7 @@ from typing import Any
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, Platform
 from homeassistant.core import CoreState, Event, HomeAssistant
 from homeassistant.helpers import config_validation as cv
 
@@ -42,6 +42,7 @@ from .providers import async_create_client, create_provider
 from .websocket_api import async_register_websocket_commands
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+PLATFORMS = [Platform.UPDATE]
 
 type ButlerConfigEntry = ConfigEntry[ButlerData]
 
@@ -123,6 +124,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ButlerConfigEntry) -> bo
         config={},
     )
     entry.async_on_unload(entry.add_update_listener(_async_reload))
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # Install and connect ha-mcp by itself, once every integration has loaded.
     if hass.state is CoreState.running:
@@ -143,7 +145,7 @@ async def _async_reload(hass: HomeAssistant, entry: ButlerConfigEntry) -> None:
 async def async_unload_entry(hass: HomeAssistant, entry: ButlerConfigEntry) -> bool:
     """Remove the panel."""
     frontend.async_remove_panel(hass, PANEL_URL)
-    return True
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ButlerConfigEntry) -> None:

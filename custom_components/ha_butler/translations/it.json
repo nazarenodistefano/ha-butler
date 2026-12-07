@@ -83,5 +83,25 @@
         "local": "Modello locale (Ollama, LM Studio...)"
       }
     }
+  },
+  "issues": {
+    "restart_required": {
+      "title": "Riavvia per completare l'aggiornamento di HA Butler",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Riavvia Home Assistant",
+            "description": "HA Butler {version} è installato. Premi Invia per riavviare Home Assistant e attivarlo."
+          }
+        }
+      }
+    }
+  },
+  "entity": {
+    "update": {
+      "ha_butler": {
+        "name": "Aggiornamento"
+      }
+    }
   }
 }

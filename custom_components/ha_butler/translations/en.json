@@ -83,5 +83,25 @@
         "local": "Local model (Ollama, LM Studio...)"
       }
     }
+  },
+  "issues": {
+    "restart_required": {
+      "title": "Restart to finish updating HA Butler",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restart Home Assistant",
+            "description": "HA Butler {version} is installed. Press Submit to restart Home Assistant and load it."
+          }
+        }
+      }
+    }
+  },
+  "entity": {
+    "update": {
+      "ha_butler": {
+        "name": "Update"
+      }
+    }
   }
 }
