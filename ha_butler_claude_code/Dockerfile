@@ -26,7 +26,7 @@ RUN curl -fsSL https://claude.ai/install.sh | bash \
     && rm -rf /root/.local /root/.claude \
     && /usr/local/bin/claude --version
 
-COPY bridge.py run.sh motd.sh /opt/butler/
+COPY bridge.py installer.py run.sh motd.sh /opt/butler/
 RUN chmod +x /opt/butler/run.sh /opt/butler/motd.sh
 
 CMD ["/opt/butler/run.sh"]

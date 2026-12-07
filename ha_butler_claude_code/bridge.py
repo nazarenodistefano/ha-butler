@@ -22,6 +22,7 @@ import secrets
 import sys
 
 from aiohttp import ClientSession, web
+import installer
 
 PORT = 8099
 DATA = Path(os.environ.get("BUTLER_DATA", "/data"))
@@ -338,6 +339,47 @@ async def announce(app: web.Application) -> None:
     _LOGGER.info("Token for manual setup: %s", app["token"])
 
 
+HA_CONFIG = Path(os.environ.get("BUTLER_HA_CONFIG", "/homeassistant"))
+
+
+async def setup_home_assistant(app: web.Application) -> None:
+    """Install HA Butler and ha-mcp, then restart Home Assistant once if they are new."""
+    if not load_options().get("install_integration", True):
+        _LOGGER.info("Automatic install of HA Butler is off in the add-on options")
+        return
+    if not (HA_CONFIG / "configuration.yaml").exists():
+        _LOGGER.warning("Home Assistant's configuration folder is not mounted: install HA Butler from HACS")
+        return
+    supervisor_token = _supervisor_token()
+    headers = {"Authorization": f"Bearer {supervisor_token}"} if supervisor_token else {}
+    ha_version = None
+    try:
+        async with ClientSession(headers=headers) as http:
+            async with http.get(f"{SUPERVISOR}/core/info") as resp:
+                ha_version = (await resp.json())["data"]["version"]
+    except Exception as err:  # noqa: BLE001 - only used to skip ha-mcp on old versions
+        _LOGGER.warning("Could not read the Home Assistant version (%s)", err)
+    try:
+        needs_restart = await installer.install(HA_CONFIG, ha_version)
+    except Exception as err:  # noqa: BLE001 - the bridge keeps working without it
+        _LOGGER.error("Could not install HA Butler into Home Assistant: %s", err)
+        return
+    if not needs_restart:
+        return
+    _LOGGER.info("Restarting Home Assistant once to load HA Butler")
+    try:
+        async with ClientSession(headers=headers) as http:
+            async with http.post(f"{SUPERVISOR}/core/restart") as resp:
+                resp.raise_for_status()
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.error("Could not restart Home Assistant (%s): restart it from Settings > System", err)
+
+
+async def start_background(app: web.Application) -> None:
+    await announce(app)
+    app["setup_task"] = asyncio.create_task(setup_home_assistant(app))
+
+
 def make_app(token: str) -> web.Application:
     app = web.Application()
     app["token"] = token
@@ -352,7 +394,7 @@ def make_app(token: str) -> web.Application:
 def main() -> None:
     DATA.mkdir(parents=True, exist_ok=True)
     app = make_app(load_token())
-    app.on_startup.append(announce)
+    app.on_startup.append(start_background)
     _LOGGER.info("HA Butler bridge listening on port %s", PORT)
     web.run_app(app, host="0.0.0.0", port=PORT, print=None)
 

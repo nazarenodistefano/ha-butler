@@ -197,3 +197,37 @@ async def test_websocket_status(hass, config_dir, hass_ws_client) -> None:
     assert msg["success"]
     assert msg["result"]["pinned_version"] == VERSION
     assert msg["result"]["state"] in {"unsupported", "not_installed"}
+
+
+async def test_auto_setup_connects_ha_mcp_with_a_local_only_user(hass, config_dir) -> None:
+    configure = AsyncMock(return_value={"state": "starting"})
+    with (
+        patch.object(ha_mcp_setup, "async_status", AsyncMock(return_value={"state": "needs_setup"})),
+        patch.object(ha_mcp_setup, "async_configure", configure),
+    ):
+        await ha_mcp_setup.async_auto_setup(hass)
+        await ha_mcp_setup.async_auto_setup(hass)  # a second start reuses the same account
+
+    users = [u for u in await hass.auth.async_get_users() if u.name == ha_mcp_setup.SERVICE_USER_NAME]
+    assert len(users) == 1
+    assert users[0].is_admin and users[0].local_only and not users[0].credentials
+    assert [c.args[1] for c in configure.call_args_list] == [users[0].id, users[0].id]
+
+
+async def test_auto_setup_downloads_a_missing_ha_mcp(hass, config_dir) -> None:
+    install = AsyncMock()
+    with (
+        patch.object(ha_mcp_setup, "async_status", AsyncMock(return_value={"state": "not_installed"})),
+        patch.object(ha_mcp_setup, "async_install", install),
+    ):
+        await ha_mcp_setup.async_auto_setup(hass)
+    install.assert_awaited_once()
+
+
+async def test_auto_setup_failure_is_only_logged(hass, config_dir, caplog) -> None:
+    with (
+        patch.object(ha_mcp_setup, "async_status", AsyncMock(return_value={"state": "not_installed"})),
+        patch.object(ha_mcp_setup, "async_install", AsyncMock(side_effect=ha_mcp_setup.HaMcpSetupError("offline"))),
+    ):
+        await ha_mcp_setup.async_auto_setup(hass)
+    assert "offline" in caplog.text

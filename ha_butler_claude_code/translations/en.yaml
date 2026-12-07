@@ -1,4 +1,7 @@
 configuration:
+  install_integration:
+    name: Install HA Butler in Home Assistant
+    description: On start, install HA Butler and ha-mcp into Home Assistant and restart it once. Copies installed by HACS are left alone.
   model:
     name: Model
     description: Optional. A Claude Code model alias (opus, sonnet, haiku) or full model name. Empty uses your plan's default.

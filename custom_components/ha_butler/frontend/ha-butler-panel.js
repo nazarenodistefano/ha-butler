@@ -252,7 +252,7 @@ class HaButlerPanel extends HTMLElement {
       html = `<b>Manca solo un riavvio.</b> ${link} ${st.installed_version || ""} è pronto: riavvia Home Assistant per attivarlo.
         <br><button data-act="restart" ${busy}>${this._setupBusy ? "Riavvio…" : "Riavvia Home Assistant"}</button>`;
     } else if (st.state === "needs_setup") {
-      html = `<b>Ultimo passo.</b> Collego ${link} a Home Assistant con un token del tuo account amministratore, solo in locale e senza accesso remoto. Lo trovi (e puoi revocarlo) nel tuo profilo, sezione Sicurezza.
+      html = `<b>Ultimo passo.</b> Collego ${link} a Home Assistant con un token del tuo account amministratore, solo in locale e senza accesso remoto. Di solito lo faccio da solo all'avvio: se vedi questo riquadro, premi il pulsante.
         <br><button data-act="configure" ${busy}>${this._setupBusy ? "Configurazione…" : "Completa la configurazione"}</button>`;
     } else if (st.state === "starting") {
       html = `${link} si sta avviando (la prima volta può volerci qualche minuto)…`;

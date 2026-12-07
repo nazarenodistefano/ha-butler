@@ -3,10 +3,12 @@
 import importlib.util
 import json
 from pathlib import Path
+import sys
 
 import pytest
 
 ADDON = Path(__file__).parents[1]
+sys.path.insert(0, str(ADDON))  # bridge.py imports installer.py from its own folder
 FAKE = ADDON / "tests/fixtures/fake_claude.py"
 
 
