@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Come deve parlare Butler con l'AI?",
-        "description": "Con un abbonamento non serve nessuna API key. Per automazioni, dashboard e dispositivi installa anche l'integrazione HA-MCP.",
+        "description": "Con un abbonamento non serve nessuna API key. Gli strumenti per automazioni, dashboard e dispositivi (ha-mcp) li installa il pannello di HA Butler al primo avvio.",
         "data": {
           "provider": "Collegamento"
         }
@@ -30,12 +30,8 @@
         }
       },
       "claude_code": {
-        "title": "Abbonamento Claude (add-on Claude Code)",
-        "description": "Installa e avvia l'add-on HA Butler Claude Code, aprilo e accedi al tuo account Claude con `claude auth login`. Indirizzo e token sono nel log dell'add-on (si compilano da soli quando l'add-on viene trovato).",
-        "data": {
-          "bridge_url": "Indirizzo dell'add-on",
-          "bridge_token": "Token dell'add-on"
-        }
+        "title": "Abbonamento Claude",
+        "description": "Ho trovato l'add-on **HA Butler Claude Code**. Se non l'hai ancora fatto, apri l'add-on dalla barra laterale, scrivi `claude auth login` nel terminale e accedi con il tuo account Claude. Poi premi Invia."
       },
       "model": {
         "title": "Scegli il modello",
@@ -57,7 +53,10 @@
     },
     "abort": {
       "single_instance_allowed": "HA Butler è già configurato",
-      "already_configured": "HA Butler è già configurato"
+      "already_configured": "HA Butler è già configurato",
+      "claude_code_addon_needed": "Per usare il tuo abbonamento Claude serve l'add-on **HA Butler Claude Code**:\n\n1. [Aggiungi il repository degli add-on]({repository_link}) e conferma.\n2. Nello Store degli add-on installa **HA Butler Claude Code** e premi Avvia.\n3. Apri l'add-on, scrivi `claude auth login` e accedi con il tuo account Claude.\n4. Torna in Dispositivi e servizi: HA Butler comparirà tra i dispositivi rilevati, premi Configura.",
+      "claude_code_needs_supervisor": "L'abbonamento Claude funziona tramite un add-on, disponibile solo con Home Assistant OS o Supervised. Con la tua installazione scegli il piano ChatGPT, un modello locale o una API key.",
+      "claude_code_discovered": "L'add-on HA Butler Claude Code è già stato trovato: completa la configurazione dal riquadro \"Rilevati\" in Dispositivi e servizi."
     }
   },
   "options": {

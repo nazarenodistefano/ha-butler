@@ -56,4 +56,11 @@ MCP_PATH = "/api/ha_butler/mcp"
 
 MAX_TOOL_ROUNDS = 25
 APPROVAL_TIMEOUT_SECONDS = 600
-VERSION = "0.2.1"
+VERSION = "0.2.2"
+
+REPOSITORY_URL = "https://github.com/nazarenodistefano/ha-butler"
+# Opens "add add-on repository" in the user's own Home Assistant.
+ADDON_REPOSITORY_LINK = (
+    "https://my.home-assistant.io/redirect/supervisor_add_addon_repository/"
+    "?repository_url=https%3A%2F%2Fgithub.com%2Fnazarenodistefano%2Fha-butler"
+)

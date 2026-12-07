@@ -245,20 +245,41 @@ async def test_hassio_discovery_prefills_addon(hass: HomeAssistant) -> None:
     with patch("custom_components.ha_butler.config_flow.async_check_bridge", return_value={"logged_in": False}):
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "hassio"}, data=info)
         assert result["step_id"] == "claude_code"
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"bridge_url": "http://abc-ha-butler-claude-code:8099", "bridge_token": "tok"}
-        )
+        assert result["data_schema"]({}) == {}  # nothing to type: the add-on filled it in
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
         assert result["errors"] == {"base": "claude_not_logged_in"}
     with (
         patch("custom_components.ha_butler.config_flow.async_check_bridge", return_value={"logged_in": True}),
         patch("custom_components.ha_butler.async_setup_entry", return_value=True),
     ):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"bridge_url": "http://abc-ha-butler-claude-code:8099", "bridge_token": "tok"}
-        )
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {"model": ""})
     assert result["data"]["provider"] == "claude_code"
     assert result["data"]["bridge_url"] == "http://abc-ha-butler-claude-code:8099"
+    assert result["data"]["bridge_token"] == "tok"
+
+
+@pytest.mark.parametrize(
+    ("supervisor", "reason"),
+    [(True, "claude_code_addon_needed"), (False, "claude_code_needs_supervisor")],
+)
+async def test_claude_code_by_hand_explains_the_addon(hass: HomeAssistant, supervisor: bool, reason: str) -> None:
+    """Choosing the Claude subscription without the add-on explains what to do instead of empty fields."""
+    with patch("custom_components.ha_butler.config_flow.is_hassio", return_value=supervisor):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"provider": "claude_code"})
+    assert result["type"] == "abort"
+    assert result["reason"] == reason
+    if supervisor:
+        assert "supervisor_add_addon_repository" in result["description_placeholders"]["repository_link"]
+
+
+async def test_claude_code_by_hand_points_to_the_discovered_addon(hass: HomeAssistant) -> None:
+    info = HassioServiceInfo(config={"host": "h", "port": 8099, "token": "tok"}, name="x", slug="x", uuid="1")
+    await hass.config_entries.flow.async_init(DOMAIN, context={"source": "hassio"}, data=info)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"provider": "claude_code"})
+    assert result["reason"] == "claude_code_discovered"
 
 
 async def test_claude_code_tools_go_through_mcp_with_approval(hass, hass_client_no_auth, hass_ws_client) -> None:
