@@ -1,0 +1,10 @@
+configuration:
+  install_integration:
+    name: Installa HA Butler in Home Assistant
+    description: All'avvio installa HA Butler e ha-mcp in Home Assistant e lo riavvia una volta. Le copie installate da HACS non vengono toccate.
+  model:
+    name: Modello
+    description: Facoltativo. Un alias di Claude Code (opus, sonnet, haiku) o il nome completo del modello. Vuoto usa quello predefinito del tuo piano.
+  ha_url:
+    name: Indirizzo di Home Assistant
+    description: Come l'add-on raggiunge Home Assistant. Lascia il valore predefinito se non l'hai cambiato.

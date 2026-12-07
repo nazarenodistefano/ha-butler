@@ -11,7 +11,8 @@ from typing import Any
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+from homeassistant.core import CoreState, Event, HomeAssistant
 from homeassistant.helpers import config_validation as cv
 
 from .agent import ApprovalRegistry, ButlerSession
@@ -35,6 +36,7 @@ from .const import (
     STATIC_URL,
     VERSION,
 )
+from .ha_mcp_setup import async_auto_setup
 from .mcp_server import ButlerMcpView
 from .providers import async_create_client, create_provider
 from .websocket_api import async_register_websocket_commands
@@ -121,6 +123,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ButlerConfigEntry) -> bo
         config={},
     )
     entry.async_on_unload(entry.add_update_listener(_async_reload))
+
+    # Install and connect ha-mcp by itself, once every integration has loaded.
+    if hass.state is CoreState.running:
+        entry.async_create_background_task(hass, async_auto_setup(hass), f"{DOMAIN} ha-mcp setup")
+    else:
+
+        async def _on_started(_: Event) -> None:
+            await async_auto_setup(hass)
+
+        entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _on_started))
     return True
 
 

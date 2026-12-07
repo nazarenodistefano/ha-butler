@@ -2,7 +2,15 @@
 
 Un assistente AI che vive dentro Home Assistant. Gli parli dalla barra laterale e lui legge i sensori, crea automazioni e dashboard e ti guida nell'aggiunta dei dispositivi. **Ogni modifica ti viene mostrata prima e si applica solo quando premi "Approva".**
 
-> **Dopo il download da HACS riavvia Home Assistant** (*Impostazioni > Sistema > ⏻ Riavvia*), poi aggiungi HA Butler da *Dispositivi e servizi*. Finché non riavvii, il pulsante "Configura" risponde con l'errore *"Invalid handler specified"*: Home Assistant carica le nuove integrazioni solo all'avvio.
+## Installazione in un passo (con l'abbonamento Claude)
+
+Per Home Assistant OS o Supervised, versione 2026.12 o successiva. Non serve HACS.
+
+1. **[Apri l'add-on HA Butler nel tuo Home Assistant](https://my.home-assistant.io/redirect/supervisor_addon/?addon=a2c95475_ha_butler_claude_code&repository_url=https%3A%2F%2Fgithub.com%2Fnazarenodistefano%2Fha-butler)**, conferma l'aggiunta del repository, premi **Installa** e poi **Avvia**.
+2. Aspetta un minuto: l'add-on installa HA Butler e gli strumenti di ha-mcp e **riavvia Home Assistant da solo, una volta**.
+3. Compare la notifica *"Nuovo dispositivo rilevato: HA Butler"*. Premi **Configura**, apri il link **Accedi a Claude**, autorizza con il tuo account e incolla il codice.
+
+Fatto: apri **Butler** nella barra laterale e scrivi cosa ti serve.
 
 ## Come funziona
 
@@ -16,7 +24,7 @@ Un assistente AI che vive dentro Home Assistant. Gli parli dalla barra laterale 
 | Modello locale | Ollama, LM Studio, vLLM o simili | Indirizzo compatibile OpenAI, es. `http://192.168.1.10:11434/v1` |
 | Claude o OpenAI con API key | Una API key | Alternativa a consumo |
 
-- **Strumenti di [ha-mcp](https://github.com/homeassistant-ai/ha-mcp)** (open source, MIT): circa 87 strumenti per automazioni, script, scene, helper, dashboard, integrazioni, dispositivi, storico e log. **Non serve installarlo a parte**: al primo avvio il pannello di HA Butler lo scarica, chiede un riavvio e lo configura da solo (solo in locale, senza accesso remoto). Se ce l'hai già, per esempio da HACS, HA Butler usa il tuo e non lo modifica.
+- **Strumenti di [ha-mcp](https://github.com/homeassistant-ai/ha-mcp)** (open source, MIT): circa 87 strumenti per automazioni, script, scene, helper, dashboard, integrazioni, dispositivi, storico e log. **Non serve installarlo a parte**: lo installa l'add-on, oppure lo scarica HA Butler al primo avvio, e si configura da solo (solo in locale, senza accesso remoto) con un utente "HA Butler" senza password, che puoi eliminare da *Impostazioni > Persone > Utenti*. Se ce l'hai già, per esempio da HACS, HA Butler usa il tuo e non lo modifica.
 - **Senza ha-mcp** funziona lo stesso, ma solo con l'API Assist integrata: legge gli stati e comanda i dispositivi, non modifica la configurazione.
 
 ### Cosa richiede approvazione
@@ -29,18 +37,13 @@ Un assistente AI che vive dentro Home Assistant. Gli parli dalla barra laterale 
 
 Le approvazioni sono applicate dentro Home Assistant per tutti i provider, anche quando il modello è Claude Code.
 
-## Installazione
+## Altre installazioni (ChatGPT, modello locale, API key, Home Assistant Container)
 
-Requisiti: Home Assistant 2026.12 o successivo.
-
-1. In HACS aggiungi questo repository come *Custom repository* (categoria Integration) e installa **HA Butler**. **Riavvia Home Assistant** prima di configurarlo.
+1. In HACS aggiungi questo repository come *Custom repository* (categoria Integration) e installa **HA Butler**, poi **riavvia Home Assistant**.
 2. *Impostazioni > Dispositivi e servizi > Aggiungi integrazione > HA Butler* e scegli il provider.
-3. Apri **Butler** nella barra laterale e premi **Installa ha-mcp**, poi **Riavvia Home Assistant** e infine **Completa la configurazione**. L'ultimo passo crea un token "HA Butler (ha-mcp)" del tuo account, che trovi e puoi revocare nel profilo, sezione Sicurezza.
+3. Apri **Butler** nella barra laterale: se serve, un riquadro ti chiede un ultimo riavvio per attivare ha-mcp.
 
-### Abbonamento Claude
-
-1. [Apri l'add-on HA Butler Claude Code nel tuo Home Assistant](https://my.home-assistant.io/redirect/supervisor_addon/?addon=a2c95475_ha_butler_claude_code&repository_url=https%3A%2F%2Fgithub.com%2Fnazarenodistefano%2Fha-butler) (aggiunge il repository se serve), premi Installa e poi Avvia.
-2. In *Dispositivi e servizi* compare HA Butler rilevato: premi Configura, apri il link "Accedi a Claude", autorizza e incolla il codice che ti mostra claude.ai.
+Se usi HACS, l'add-on non tocca la copia di HACS. Per non installare nulla dall'add-on disattiva l'opzione *Installa HA Butler in Home Assistant*.
 
 ## Sviluppo
 
@@ -52,6 +55,6 @@ pytest -q -p no:homeassistant -o asyncio_mode=auto ha_butler_claude_code/tests
 
 ## Stato
 
-Versione 0.2: abbonamento Claude (add-on Claude Code), piano ChatGPT, modelli locali, installazione automatica di ha-mcp. In arrivo: anteprima con differenze rispetto alla versione attuale, annulla, conversazioni salvate.
+Versione 0.4: installazione in un passo dall'add-on, chat che resta tra le pagine, abbonamento Claude, piano ChatGPT, modelli locali. In arrivo: anteprima con differenze rispetto alla versione attuale, annulla, conversazioni salvate.
 
 Licenza MIT. ha-mcp è un progetto separato di homeassistant-ai, con licenza MIT.

@@ -8,9 +8,11 @@ dependencies, so instead of asking the user to add a second repository we:
    ``custom_components/ha_mcp_tools`` folder next to ours (a marker file says
    we manage it, so we never touch a copy the user installed themselves);
 2. ask for one Home Assistant restart, which is what loads a new integration;
-3. create ha-mcp's in-process server entry with a long-lived token of the
-   administrator who clicked the button (visible and revocable in their
-   profile), loopback only and with remote access off.
+3. create ha-mcp's in-process server entry, loopback only and with remote
+   access off, with a long-lived token of a local-only "HA Butler" admin
+   account (it has no password, so nobody can sign in with it; delete it under
+   Settings > People > Users to revoke). This happens on its own when HA Butler
+   starts; the panel button does the same with the clicking admin's account.
 
 After that ha-mcp registers its tools as an LLM API and tools.py picks them up.
 """
@@ -49,6 +51,7 @@ TARBALL_URL = "https://codeload.github.com/homeassistant-ai/ha-mcp/tar.gz/refs/t
 MARKER = ".installed_by_ha_butler"
 MAX_DOWNLOAD_BYTES = 60 * 1024 * 1024
 TOKEN_NAME = "HA Butler (ha-mcp)"
+SERVICE_USER_NAME = "HA Butler"
 
 STATE_READY = "ready"
 STATE_UNSUPPORTED = "unsupported"
@@ -251,3 +254,31 @@ async def async_configure(hass: HomeAssistant, user_id: str) -> dict[str, Any]:
             hass.auth.async_remove_refresh_token(refresh)
         raise
     return await async_status(hass)
+
+
+async def _async_service_user(hass: HomeAssistant):
+    """The administrator account ha-mcp acts as: local only, it cannot sign in."""
+    from homeassistant.auth.const import GROUP_ID_ADMIN
+
+    for user in await hass.auth.async_get_users():
+        if user.name == SERVICE_USER_NAME and user.is_active and user.is_admin and not user.system_generated:
+            return user
+    return await hass.auth.async_create_user(SERVICE_USER_NAME, group_ids=[GROUP_ID_ADMIN], local_only=True)
+
+
+async def async_auto_setup(hass: HomeAssistant) -> None:
+    """Do every ha-mcp step that needs no restart, without asking.
+
+    Downloads ha-mcp if it is missing (the panel then offers the restart) and
+    connects it once Home Assistant has loaded it.
+    """
+    try:
+        status = await async_status(hass)
+        if status["state"] == STATE_NOT_INSTALLED:
+            await async_install(hass)
+        elif status["state"] == STATE_NEEDS_SETUP:
+            user = await _async_service_user(hass)
+            await async_configure(hass, user.id)
+            _LOGGER.info("ha-mcp connected to Home Assistant as the local-only user %s", SERVICE_USER_NAME)
+    except HomeAssistantError as err:
+        _LOGGER.warning("Automatic ha-mcp setup did not finish (%s); the Butler panel offers it", err)

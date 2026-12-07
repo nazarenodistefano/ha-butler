@@ -1,5 +1,5 @@
 name: HA Butler Claude Code
-version: "0.3.1"
+version: "0.4.0"
 slug: ha_butler_claude_code
 description: Use your Claude subscription in HA Butler, through the official Claude Code
 url: https://github.com/nazarenodistefano/ha-butler
@@ -13,11 +13,19 @@ panel_icon: mdi:robot-happy-outline
 panel_title: Claude Code
 panel_admin: true
 hassio_api: true
+# Restart Home Assistant once, after installing HA Butler into it.
+hassio_role: homeassistant
+# HA Butler and ha-mcp are copied into custom_components on start.
+map:
+  - type: homeassistant_config
+    read_only: false
 discovery:
   - ha_butler
 options:
+  install_integration: true
   model: ""
   ha_url: "http://homeassistant:8123"
 schema:
+  install_integration: bool
   model: "str?"
   ha_url: url
