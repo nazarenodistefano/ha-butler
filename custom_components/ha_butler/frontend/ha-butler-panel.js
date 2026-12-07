@@ -49,6 +49,8 @@ function toYaml(value, indent = "") {
 const MANAGE_USAGE_URL = "https://chatgpt.com/";
 const CHATGPT_WELCOME_KEY = "ha-butler-chatgpt-welcome-seen";
 const CHAT_KEY = "ha-butler-chat";
+// "pulisci chat", "cancella la chat", "/pulisci": empty the conversation ("pulisci" alone may mean the vacuum).
+const CLEAR_COMMAND = /^\s*(\/(pulisci|clear)|(pulisci|cancella|svuota)\s+(la\s+)?chat|clear\s+chat)\s*[.!]?\s*$/i;
 
 const THINKING = ["Butler sta pensando", "Butler sta controllando la casa"];
 
@@ -195,7 +197,7 @@ class HaButlerPanel extends HTMLElement {
         <ha-menu-button id="menu"></ha-menu-button>
         <h1>HA Butler</h1>
         <span class="badge" id="badge" hidden></span>
-        <button id="new">Nuova chat</button>
+        <button id="new" title="Oppure scrivi: pulisci chat">Pulisci chat</button>
       </header>
       <div class="setup" id="setup"></div>
       <div id="log"></div>
@@ -332,8 +334,20 @@ class HaButlerPanel extends HTMLElement {
       );
     }
     this._save();
-    this._log.scrollTop = this._log.scrollHeight;
+    this._scrollToEnd();
     this._send.disabled = this._busy;
+  }
+
+  // Always show the latest message, also when the panel opens: the first draw
+  // can happen before the page has its size, so scroll again once it has one.
+  _scrollToEnd() {
+    const go = () => (this._log.scrollTop = this._log.scrollHeight);
+    go();
+    requestAnimationFrame(() => requestAnimationFrame(go));
+    if (!this._sizeWatch && window.ResizeObserver) {
+      this._sizeWatch = new ResizeObserver(() => go());
+      this._sizeWatch.observe(this._log);
+    }
   }
 
   _itemHtml(it) {
@@ -367,6 +381,11 @@ class HaButlerPanel extends HTMLElement {
   async _submit() {
     const text = this._input.value.trim();
     if (!text || this._busy) return;
+    if (CLEAR_COMMAND.test(text)) {
+      this._input.value = "";
+      this._reset();
+      return;
+    }
     this._input.value = "";
     this._items.push({ kind: "user", text });
     this._busy = true;
@@ -493,6 +512,7 @@ class HaButlerPanel extends HTMLElement {
     this._items = [];
     this._busy = false;
     this._draw();
+    this._input.focus();
   }
 }
 

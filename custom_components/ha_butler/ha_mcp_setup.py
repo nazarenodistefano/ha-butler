@@ -274,7 +274,7 @@ async def async_auto_setup(hass: HomeAssistant) -> None:
     """
     try:
         status = await async_status(hass)
-        if status["state"] == STATE_NOT_INSTALLED:
+        if status["state"] == STATE_NOT_INSTALLED or status.get("update_available"):
             await async_install(hass)
         elif status["state"] == STATE_NEEDS_SETUP:
             user = await _async_service_user(hass)

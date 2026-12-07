@@ -14,6 +14,8 @@ Per Home Assistant OS o Supervised, versione 2026.12 o successiva. Non serve HAC
 
 Fatto: apri **Butler** nella barra laterale e scrivi cosa ti serve.
 
+Le nuove versioni compaiono in *Impostazioni > Aggiornamenti*: premi **Installa** e poi conferma il riavvio che ti viene proposto. Vale anche se hai installato da HACS.
+
 ## Come funziona
 
 - **Pannello "Butler"** nella barra laterale (solo amministratori): chat, anteprima di ogni modifica, pulsanti Approva / Rifiuta.
