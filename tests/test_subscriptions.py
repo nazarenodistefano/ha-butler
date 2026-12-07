@@ -6,9 +6,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
+import probatio as vol
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
-import voluptuous as vol
 
 from custom_components.ha_butler import chatgpt
 from custom_components.ha_butler.const import DOMAIN, MCP_PATH

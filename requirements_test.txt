@@ -1,8 +1,10 @@
-pytest-homeassistant-custom-component==0.13.316
-# Pinned to what the conversation component of that Home Assistant release requires.
-home-assistant-frontend==20260128.6
-hassil==3.5.0
-home-assistant-intents==2026.1.28
+# Home Assistant 2026.10+ (probatio instead of voluptuous), Python 3.14.
+pytest-homeassistant-custom-component==0.13.375
+# Pinned to what the conversation and frontend components of that release require.
+home-assistant-frontend==20260930.5
+gazetteer-matcher==1.1.0
+hassil==3.12.1
+home-assistant-intents==2026.10.6
 anthropic>=0.75.0
 openai>=2.0.0
 ruff

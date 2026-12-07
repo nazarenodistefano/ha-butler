@@ -3,9 +3,9 @@
 from typing import Any
 from unittest.mock import patch
 
+import probatio as vol
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
-import voluptuous as vol
 
 from custom_components.ha_butler.const import DOMAIN
 from custom_components.ha_butler.providers import Provider, StepResult, ToolCall

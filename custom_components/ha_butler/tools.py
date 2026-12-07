@@ -13,7 +13,7 @@ import json
 import logging
 from typing import Any
 
-from voluptuous_openapi import convert
+import probatio
 
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -68,7 +68,9 @@ class Toolbox:
         specs = []
         for tool in self.api.tools:
             try:
-                schema = convert(tool.parameters, custom_serializer=self.api.custom_serializer)
+                schema = probatio.to_openapi(
+                    tool.parameters, custom_serializer=self.api.custom_serializer, openapi_version="3.1.0"
+                )
             except Exception:  # noqa: BLE001 - one bad schema must not break the chat
                 _LOGGER.warning("Skipping tool %s: schema not convertible", tool.name)
                 continue
