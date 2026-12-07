@@ -271,7 +271,7 @@ async def test_claude_code_by_hand_explains_the_addon(hass: HomeAssistant, super
     assert result["type"] == "abort"
     assert result["reason"] == reason
     if supervisor:
-        assert "supervisor_add_addon_repository" in result["description_placeholders"]["repository_link"]
+        assert "supervisor_addon" in result["description_placeholders"]["repository_link"]
 
 
 async def test_claude_code_by_hand_points_to_the_discovered_addon(hass: HomeAssistant) -> None:

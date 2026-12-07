@@ -54,7 +54,7 @@
     "abort": {
       "single_instance_allowed": "HA Butler is already configured",
       "already_configured": "HA Butler is already configured",
-      "claude_code_addon_needed": "Using your Claude subscription needs the **HA Butler Claude Code** add-on:\n\n1. [Add the add-on repository]({repository_link}) and confirm.\n2. In the add-on store install **HA Butler Claude Code** and press Start.\n3. Open the add-on, run `claude auth login` and sign in with your Claude account.\n4. Back in Devices & services, HA Butler shows up as discovered: press Configure.",
+      "claude_code_addon_needed": "Using your Claude subscription needs the **HA Butler Claude Code** add-on:\n\n1. [Open the HA Butler Claude Code add-on]({repository_link}) (confirm adding the repository if asked).\n2. Press Install, then Start.\n3. Open the add-on, run `claude auth login` and sign in with your Claude account.\n4. Back in Devices & services, HA Butler shows up as discovered: press Configure.",
       "claude_code_needs_supervisor": "The Claude subscription works through an add-on, available only on Home Assistant OS or Supervised. On your installation choose the ChatGPT plan, a local model or an API key.",
       "claude_code_discovered": "The HA Butler Claude Code add-on was already found: finish the setup from the \"Discovered\" card in Devices & services."
     }

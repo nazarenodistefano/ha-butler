@@ -56,11 +56,13 @@ MCP_PATH = "/api/ha_butler/mcp"
 
 MAX_TOOL_ROUNDS = 25
 APPROVAL_TIMEOUT_SECONDS = 600
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 
 REPOSITORY_URL = "https://github.com/nazarenodistefano/ha-butler"
-# Opens "add add-on repository" in the user's own Home Assistant.
+# Opens the add-on page in the user's own Home Assistant, adding the repository first
+# if needed. The slug prefix is the Supervisor's sha1(repository URL)[:8].
+ADDON_SLUG = "a2c95475_ha_butler_claude_code"
 ADDON_REPOSITORY_LINK = (
-    "https://my.home-assistant.io/redirect/supervisor_add_addon_repository/"
-    "?repository_url=https%3A%2F%2Fgithub.com%2Fnazarenodistefano%2Fha-butler"
+    "https://my.home-assistant.io/redirect/supervisor_addon/"
+    f"?addon={ADDON_SLUG}&repository_url=https%3A%2F%2Fgithub.com%2Fnazarenodistefano%2Fha-butler"
 )

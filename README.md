@@ -39,8 +39,8 @@ Requisiti: Home Assistant 2026.12 o successivo.
 
 ### Abbonamento Claude
 
-1. *Impostazioni > Componenti aggiuntivi > Store > ⋮ > Repository* e aggiungi `https://github.com/nazarenodistefano/ha-butler`.
-2. Installa e avvia **HA Butler Claude Code**, apri il suo terminale e lancia `claude auth login`.
+1. [Apri l'add-on HA Butler Claude Code nel tuo Home Assistant](https://my.home-assistant.io/redirect/supervisor_addon/?addon=a2c95475_ha_butler_claude_code&repository_url=https%3A%2F%2Fgithub.com%2Fnazarenodistefano%2Fha-butler) (aggiunge il repository se serve), premi Installa e poi Avvia.
+2. Apri l'add-on e lancia `claude auth login` nel terminale.
 3. Home Assistant propone HA Butler già collegato all'add-on: conferma.
 
 ## Sviluppo
