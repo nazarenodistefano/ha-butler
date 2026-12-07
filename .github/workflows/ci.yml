@@ -44,7 +44,7 @@ jobs:
           --build-arg BUILD_ARCH=amd64
           -t ha-butler-claude-code:ci ha_butler_claude_code
       - name: Check the tools inside the image
-        run: docker run --rm --entrypoint sh ha-butler-claude-code:ci -c "ttyd --version && claude --version && python3 -c 'import aiohttp'"
+        run: docker run --rm --entrypoint sh ha-butler-claude-code:ci -c "ttyd --version && claude --version && python3 -c 'import aiohttp' && test -x /usr/bin/with-contenv"
       - name: The bridge gets a real sign-in link from claude auth login
         run: |
           docker run -d --name bridge -e BUTLER_DATA=/tmp/d -p 8099:8099 --entrypoint python3 ha-butler-claude-code:ci /opt/butler/bridge.py

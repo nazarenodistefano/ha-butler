@@ -308,10 +308,21 @@ async def login_code(request: web.Request) -> web.Response:
     return web.json_response({"ok": logged_in, "logged_in": logged_in})
 
 
+def _supervisor_token() -> str | None:
+    """From the environment, or from s6-overlay's copy of the container environment."""
+    if token := os.environ.get("SUPERVISOR_TOKEN"):
+        return token
+    try:
+        return Path("/run/s6/container_environment/SUPERVISOR_TOKEN").read_text().strip() or None
+    except OSError:
+        return None
+
+
 async def announce(app: web.Application) -> None:
     """Tell Home Assistant where the bridge is (Supervisor discovery)."""
-    supervisor_token = os.environ.get("SUPERVISOR_TOKEN")
+    supervisor_token = _supervisor_token()
     if not supervisor_token:
+        _LOGGER.warning("No SUPERVISOR_TOKEN: cannot announce the bridge to Home Assistant")
         return
     headers = {"Authorization": f"Bearer {supervisor_token}"}
     try:
@@ -342,6 +353,7 @@ def main() -> None:
     DATA.mkdir(parents=True, exist_ok=True)
     app = make_app(load_token())
     app.on_startup.append(announce)
+    _LOGGER.info("HA Butler bridge listening on port %s", PORT)
     web.run_app(app, host="0.0.0.0", port=PORT, print=None)
 
 
