@@ -34,7 +34,8 @@ Fatto: apri **Butler** nella barra laterale e scrivi cosa ti serve.
 | Tipo di strumento | Esempi | Approvazione |
 | --- | --- | --- |
 | Lettura | stati, storico, configurazione esistente, ricerca | Mai |
-| Comandi ai dispositivi | accendi, spegni, luminosità | Solo se attivi l'opzione |
+| Comandi ai dispositivi | accendi, spegni, luminosità, termostato, tapparelle | No: partono subito e compaiono nel riquadro *Azioni eseguite*. Puoi chiedere la conferma anche per questi nelle opzioni |
+| Serrature e allarmi | apri la porta, disattiva l'allarme | Sempre |
 | Tutto il resto | automazioni, dashboard, integrazioni, servizi, riavvio | Sempre |
 
 Le approvazioni sono applicate dentro Home Assistant per tutti i provider, anche quando il modello è Claude Code.

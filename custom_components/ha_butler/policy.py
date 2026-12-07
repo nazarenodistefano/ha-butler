@@ -3,8 +3,10 @@
 Pure functions, no Home Assistant imports, so they can be unit tested alone.
 
 The rule: reading is free, everything that changes Home Assistant waits for
-"Approva" in the panel. Simple device commands (turn on a light) can skip the
-prompt when the user allows it in the options.
+"Approva" in the panel. Plain device commands (turn on a light, set the
+thermostat) run straight away and are listed in a summary afterwards, unless
+the user asks to confirm them in the options. Locks and alarms are not in
+the list, so they always ask.
 """
 
 from __future__ import annotations
@@ -29,7 +31,22 @@ READ_ONLY_PREFIXES = (
 
 # Built-in Assist intents that only operate devices, never configuration.
 DEVICE_CONTROL_PREFIXES = ("Hass",)
-DEVICE_CONTROL_TOOLS = ("ha_bulk_control",)
+SERVICE_TOOL = "ha_call_service"
+BULK_TOOL = "ha_bulk_control"
+
+# Domains whose services operate a device or a helper's state, not configuration.
+DEVICE_DOMAINS = frozenset(
+    {
+        "light", "switch", "fan", "cover", "climate", "media_player", "humidifier",
+        "water_heater", "vacuum", "lawn_mower", "valve", "remote", "siren", "scene",
+        "input_boolean", "input_number", "input_select", "input_button", "input_text",
+        "button", "number", "select", "counter", "timer",
+    }
+)  # fmt: skip
+# Services in those domains that change configuration instead.
+CONFIG_SERVICES = frozenset({"reload", "create", "delete", "apply", "set_options"})
+# Security devices are never plain device control: they always ask.
+SECURITY_DOMAINS = frozenset({"lock", "alarm_control_panel"})
 
 
 def effective_tool(tool_name: str, tool_args: dict[str, Any]) -> tuple[str, dict[str, Any]]:
@@ -51,9 +68,46 @@ def is_read_only(tool_name: str, read_only_hint: bool | None = None) -> bool:
     return bool(read_only_hint)
 
 
-def is_device_control(tool_name: str) -> bool:
+def _entity_domains(entity_ids: Any) -> set[str]:
+    if isinstance(entity_ids, str):
+        entity_ids = entity_ids.split(",")
+    if not isinstance(entity_ids, list):
+        return set()
+    return {str(e).strip().split(".", 1)[0] for e in entity_ids if str(e).strip()}
+
+
+def is_device_control(tool_name: str, tool_args: dict[str, Any] | None = None) -> bool:
     """True for plain device commands (on/off, brightness, volume...)."""
-    return tool_name.startswith(DEVICE_CONTROL_PREFIXES) or tool_name in DEVICE_CONTROL_TOOLS
+    args = tool_args or {}
+    if tool_name.startswith(DEVICE_CONTROL_PREFIXES):
+        domains = args.get("domain")
+        domains = [domains] if isinstance(domains, str) else domains if isinstance(domains, list) else []
+        return not SECURITY_DOMAINS & set(domains)
+    if tool_name == SERVICE_TOOL:
+        if args.get("ws_command"):  # raw websocket command: anything goes
+            return False
+        domain, service = args.get("domain"), args.get("service")
+        if domain not in DEVICE_DOMAINS or not isinstance(service, str) or service in CONFIG_SERVICES:
+            return False
+        data = args.get("data") if isinstance(args.get("data"), dict) else {}
+        targets = _entity_domains(args.get("entity_id")) | _entity_domains(data.get("entity_id"))
+        return targets <= {domain}
+    if tool_name == BULK_TOOL:
+        domains: set[str] = set()
+        operations = args.get("operations") or []
+        if not isinstance(operations, list):
+            return False
+        for op in operations:
+            if not isinstance(op, dict):
+                return False
+            domains |= _entity_domains([op.get("entity_id", "")])
+        selector = args.get("selector")
+        if isinstance(selector, dict):
+            domains.add(str(selector.get("domain", "")))
+        elif selector is not None:
+            return False
+        return bool(domains) and domains <= DEVICE_DOMAINS
+    return False
 
 
 def needs_approval(
@@ -64,11 +118,11 @@ def needs_approval(
     confirm_device_control: bool = False,
 ) -> bool:
     """Whether this call must wait for the user's approval."""
-    name, _ = effective_tool(tool_name, tool_args)
+    name, args = effective_tool(tool_name, tool_args)
     # A hint on the dispatcher says nothing about the tool it dispatches to.
     hint = read_only_hint if name == tool_name else None
     if is_read_only(name, hint):
         return False
-    if is_device_control(name):
+    if is_device_control(name, args):
         return confirm_device_control
     return True

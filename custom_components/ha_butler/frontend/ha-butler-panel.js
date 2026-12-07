@@ -61,6 +61,14 @@ function loadChat() {
   }
 }
 
+// Device commands that ran without a prompt are grouped in one summary card.
+function pushAction(items, ev) {
+  const last = items[items.length - 1];
+  const entry = { text: ev.text, ok: ev.ok !== false };
+  if (last && last.kind === "actions") last.list.push(entry);
+  else items.push({ kind: "actions", list: [entry] });
+}
+
 // Turn the transcript kept by Home Assistant into the panel's items.
 function itemsFromTranscript(transcript) {
   const items = [];
@@ -68,6 +76,7 @@ function itemsFromTranscript(transcript) {
     if (ev.type === "user") items.push({ kind: "user", text: ev.text });
     else if (ev.type === "text") items.push({ kind: "assistant", text: ev.text });
     else if (ev.type === "error") items.push({ kind: "error", text: ev.message });
+    else if (ev.type === "action") pushAction(items, ev);
     else if (ev.type === "approval_request") items.push({ kind: "approval", id: ev.request_id, tool: ev.tool, args: ev.args });
     else if (ev.type === "approval_result") {
       const item = items.find((i) => i.kind === "approval" && i.id === ev.request_id);
@@ -169,6 +178,11 @@ class HaButlerPanel extends HTMLElement {
         .setup button:disabled { opacity: .6; cursor: default; }
         .setup .err { color: var(--error-color, #db4437); margin-top: 6px; }
         .setup a { color: var(--primary-color); }
+        .actions-done { align-self: flex-start; max-width: 85%; box-sizing: border-box; background: var(--card-background-color); border-left: 4px solid var(--success-color, #43a047); border-radius: 10px; padding: 8px 14px; font-size: 14px; box-shadow: var(--ha-card-box-shadow, 0 1px 2px rgba(0,0,0,.15)); }
+        .actions-done ul { margin: 4px 0 0; padding: 0; list-style: none; }
+        .actions-done li { padding: 2px 0; }
+        .actions-done .mark { color: var(--success-color, #43a047); font-weight: 700; margin-right: 4px; }
+        .actions-done li.done-ko, .actions-done li.done-ko .mark { color: var(--error-color, #db4437); }
         .thinking { align-self: flex-start; display: flex; align-items: center; gap: 10px; color: var(--secondary-text-color); font-size: 14px; padding: 4px 2px; }
         .dots { display: inline-flex; gap: 4px; background: var(--card-background-color); box-shadow: var(--ha-card-box-shadow, 0 1px 2px rgba(0,0,0,.15)); border-radius: 12px; padding: 10px 12px; }
         .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--secondary-text-color); opacity: .35; animation: blink 1.2s infinite ease-in-out; }
@@ -330,6 +344,10 @@ class HaButlerPanel extends HTMLElement {
         return `<div class="msg assistant">${md(it.text)}</div>`;
       case "error":
         return `<div class="msg error">${esc(it.text)}</div>`;
+      case "actions":
+        return `<div class="actions-done"><b>${it.list.length === 1 ? "Azione eseguita" : `Azioni eseguite (${it.list.length})`}</b><ul>${it.list
+          .map((a) => `<li class="${a.ok ? "done-ok" : "done-ko"}"><span class="mark">${a.ok ? "✓" : "✗"}</span> ${esc(a.text)}${a.ok ? "" : " (non riuscita)"}</li>`)
+          .join("")}</ul></div>`;
       case "approval": {
         const label = TOOL_LABELS[it.tool] || "Modifica richiesta";
         const state = it.stale
@@ -433,6 +451,9 @@ class HaButlerPanel extends HTMLElement {
         break;
       case "tool":
         this._steps = (this._steps || 0) + 1;
+        break;
+      case "action":
+        pushAction(this._items, ev);
         break;
       case "approval_request":
         this._items.push({ kind: "approval", id: ev.request_id, tool: ev.tool, args: ev.args });

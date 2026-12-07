@@ -11,8 +11,9 @@ import uuid
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
+from .actions import describe
 from .const import APPROVAL_TIMEOUT_SECONDS, MAX_TOOL_ROUNDS
-from .policy import effective_tool, needs_approval
+from .policy import effective_tool, is_device_control, needs_approval
 from .providers import ProviderError
 from .tools import Toolbox, async_get_toolbox
 
@@ -30,6 +31,8 @@ script, scene, helper e dashboard.
 Regole:
 - Rispondi nella lingua dell'utente, in modo breve e chiaro.
 - Prima di modificare qualcosa, leggi lo stato attuale con gli strumenti di lettura.
+- I comandi ai dispositivi (accendi, spegni, regola luci, clima, tapparelle) \
+partono subito e l'utente ne vede il resoconto: non chiedere conferma in chat.
 - Ogni modifica viene mostrata all'utente, che la approva o la rifiuta. \
 Se la rifiuta, chiedi cosa vuole cambiare; non riprovare la stessa modifica.
 - Usa gli strumenti nativi di Home Assistant (helper, condizioni, trigger) \
@@ -180,12 +183,13 @@ class ButlerSession:
         self, toolbox: Toolbox, call_id: str, name: str, args: dict[str, Any], emit: Emit
     ) -> tuple[str, str, bool]:
         shown_name, shown_args = effective_tool(name, args)
-        if needs_approval(
+        asked = needs_approval(
             name,
             args,
             read_only_hint=toolbox.read_only_hint(name),
             confirm_device_control=self.confirm_device_control,
-        ):
+        )
+        if asked:
             request_id, future = self.approvals.create()
             emit({"type": "approval_request", "request_id": request_id, "tool": shown_name, "args": shown_args})
             try:
@@ -199,4 +203,8 @@ class ButlerSession:
 
         emit({"type": "tool", "tool": shown_name})
         content, is_error = await toolbox.call(name, args)
+        if not asked and is_device_control(shown_name, shown_args):
+            # Ran without a prompt: list it in the summary of what Butler did.
+            for line in describe(self.hass, shown_name, shown_args):
+                emit({"type": "action", "text": line, "ok": not is_error})
         return call_id, content, is_error
