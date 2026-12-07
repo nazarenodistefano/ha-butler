@@ -16,6 +16,8 @@ import json
 import logging
 import os
 from pathlib import Path
+import pty
+import re
 import secrets
 import sys
 
@@ -160,10 +162,167 @@ async def chat(request: web.Request) -> web.StreamResponse:
     return response
 
 
+# Sign-in without a terminal: we run `claude auth login` in a pseudo-terminal,
+# hand its authorization link to HA Butler's setup screen, and type the code
+# the browser shows back into it. The person still signs in on claude.ai.
+
+ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07")
+LOGIN_URL = re.compile(r"https://\S+")
+LOGIN_TIMEOUT = 60
+
+
+class LoginSession:
+    """One `claude auth login` waiting for the code from the browser."""
+
+    def __init__(self) -> None:
+        self.proc: asyncio.subprocess.Process | None = None
+        self.fd: int | None = None
+        self.output = ""
+        self._changed = asyncio.Event()
+
+    async def start(self) -> str:
+        fd, tty = pty.openpty()
+        try:
+            self.proc = await asyncio.create_subprocess_exec(
+                CLAUDE,
+                "auth",
+                "login",
+                stdin=tty,
+                stdout=tty,
+                stderr=tty,
+                start_new_session=True,
+                env={**os.environ, "BROWSER": "false"},  # nothing to open inside the add-on
+            )
+        finally:
+            os.close(tty)
+        self.fd = fd
+        asyncio.get_running_loop().add_reader(fd, self._read)
+        url = await self._wait_for(lambda text: _login_url(text), LOGIN_TIMEOUT)
+        if not url:
+            self.close()
+            raise RuntimeError(f"claude auth login printed no link: {self.text[-500:]}")
+        return url
+
+    def _read(self) -> None:
+        try:
+            data = os.read(self.fd, 65536)
+        except OSError:
+            data = b""
+        if not data:
+            asyncio.get_running_loop().remove_reader(self.fd)
+        self.output += data.decode(errors="replace")
+        self._changed.set()
+
+    @property
+    def text(self) -> str:
+        return ANSI.sub("", self.output).replace("\r", "")
+
+    def exited(self) -> int | None:
+        return None if self.proc is None else self.proc.returncode
+
+    async def _wait_for(self, check, timeout: float):
+        loop = asyncio.get_running_loop()
+        end = loop.time() + timeout
+        while (found := check(self.text)) is None or found is False:
+            if self.exited() is not None:
+                return check(self.text) or None
+            self._changed.clear()
+            try:
+                await asyncio.wait_for(self._changed.wait(), max(0.1, min(1.0, end - loop.time())))
+            except TimeoutError:
+                if loop.time() >= end:
+                    return None
+        return found
+
+    async def send_code(self, code: str) -> None:
+        before = len(self.text)
+        os.write(self.fd, code.strip().encode() + b"\r")
+        done = await self._wait_for(lambda text: True if "success" in text[before:].lower() else None, LOGIN_TIMEOUT)
+        if done and self.exited() is None:
+            os.write(self.fd, b"\r")  # "press Enter to continue"
+            await self._wait_for(lambda _t: True if self.exited() is not None else None, 10)
+
+    def close(self) -> None:
+        if self.fd is not None:
+            try:
+                asyncio.get_running_loop().remove_reader(self.fd)
+            except (RuntimeError, ValueError):
+                pass
+            try:
+                os.close(self.fd)
+            except OSError:
+                pass
+        if self.proc is not None and self.proc.returncode is None:
+            self.proc.kill()
+        self.fd = None
+
+
+def _login_url(text: str) -> str | None:
+    for match in LOGIN_URL.finditer(text):
+        url = match.group(0).rstrip(".,)")
+        if "oauth" in url or "authorize" in url:
+            return url
+    return None
+
+
+async def _auth_status() -> bool:
+    proc = await asyncio.create_subprocess_exec(
+        CLAUDE, "auth", "status", stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL
+    )
+    return await asyncio.wait_for(proc.wait(), 30) == 0
+
+
+async def login_start(request: web.Request) -> web.Response:
+    if not authorized(request):
+        return web.Response(status=401)
+    state = request.app["state"]
+    if old := state.get("login"):
+        old.close()
+    session = LoginSession()
+    try:
+        url = await session.start()
+    except (OSError, RuntimeError) as err:
+        _LOGGER.warning("Could not start the Claude sign-in: %s", err)
+        return web.json_response({"ok": False, "error": str(err)}, status=502)
+    state["login"] = session
+    return web.json_response({"ok": True, "url": url})
+
+
+async def login_code(request: web.Request) -> web.Response:
+    if not authorized(request):
+        return web.Response(status=401)
+    state = request.app["state"]
+    session: LoginSession | None = state.get("login")
+    try:
+        code = str((await request.json())["code"])
+    except (ValueError, KeyError):
+        return web.Response(status=400)
+    if session is None or session.exited() is not None:
+        return web.json_response({"ok": False, "error": "no_login"}, status=409)
+    try:
+        await session.send_code(code)
+    finally:
+        session.close()
+        state["login"] = None
+    logged_in = await _auth_status()
+    return web.json_response({"ok": logged_in, "logged_in": logged_in})
+
+
+def _supervisor_token() -> str | None:
+    """From the environment, or from s6-overlay's copy of the container environment."""
+    if token := os.environ.get("SUPERVISOR_TOKEN"):
+        return token
+    try:
+        return Path("/run/s6/container_environment/SUPERVISOR_TOKEN").read_text().strip() or None
+    except OSError:
+        return None
+
+
 async def announce(app: web.Application) -> None:
     """Tell Home Assistant where the bridge is (Supervisor discovery)."""
-    supervisor_token = os.environ.get("SUPERVISOR_TOKEN")
+    supervisor_token = _supervisor_token()
     if not supervisor_token:
+        _LOGGER.warning("No SUPERVISOR_TOKEN: cannot announce the bridge to Home Assistant")
         return
     headers = {"Authorization": f"Bearer {supervisor_token}"}
     try:
@@ -184,6 +343,9 @@ def make_app(token: str) -> web.Application:
     app["token"] = token
     app.router.add_get("/health", health)
     app.router.add_post("/chat", chat)
+    app.router.add_post("/login/start", login_start)
+    app.router.add_post("/login/code", login_code)
+    app["state"] = {"login": None}
     return app
 
 
@@ -191,6 +353,7 @@ def main() -> None:
     DATA.mkdir(parents=True, exist_ok=True)
     app = make_app(load_token())
     app.on_startup.append(announce)
+    _LOGGER.info("HA Butler bridge listening on port %s", PORT)
     web.run_app(app, host="0.0.0.0", port=PORT, print=None)
 
 

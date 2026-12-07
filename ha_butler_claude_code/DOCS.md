@@ -7,7 +7,7 @@ Anthropic allows other tools to use a Claude subscription only by running the of
 ## Setup
 
 1. Start the add-on and open its web UI (the "Claude Code" panel).
-2. In the terminal run `claude auth login`, open the link, approve, and paste the code back.
+2. In Home Assistant, Devices & services shows HA Butler as discovered: press Configure, open the "Sign in to Claude" link, approve and paste the code back. (The terminal in this add-on's panel also works: `claude auth login`.)
 3. Home Assistant shows a new "HA Butler" device to configure: confirm it. If it does not, add the HA Butler integration and choose "Claude subscription"; the address and token are printed in this add-on's log.
 
 ## How it works

@@ -1,4 +1,6 @@
-#!/usr/bin/env bash
+#!/usr/bin/with-contenv bash
+# with-contenv: s6-overlay only passes the container environment (SUPERVISOR_TOKEN)
+# to scripts that ask for it.
 # Start the bridge for HA Butler and a terminal (in the add-on's web UI)
 # where you sign in to Claude Code with your own Claude account.
 set -euo pipefail

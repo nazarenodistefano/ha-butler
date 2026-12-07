@@ -75,3 +75,23 @@ async def test_health_reports_login(bridge, aiohttp_client, monkeypatch, logged_
     client = await aiohttp_client(bridge.make_app("tok"))
     resp = await client.get("/health", headers={"Authorization": "Bearer tok"})
     assert (await resp.json())["logged_in"] is expected
+
+
+@pytest.mark.parametrize(("code", "expected"), [("good-code", True), ("bad-code", False)])
+async def test_sign_in_without_a_terminal(bridge, aiohttp_client, code, expected) -> None:
+    """The bridge drives `claude auth login`: link out, code in."""
+    client = await aiohttp_client(bridge.make_app("tok"))
+    auth = {"Authorization": "Bearer tok"}
+    assert (await client.post("/login/start")).status == 401
+
+    resp = await client.post("/login/start", headers=auth)
+    assert (await resp.json()) == {
+        "ok": True,
+        "url": "https://claude.ai/oauth/authorize?code=true&client_id=abc&state=xyz",
+    }
+    resp = await client.post("/login/code", json={"code": code}, headers=auth)
+    assert (await resp.json())["logged_in"] is expected
+
+    # The login is single use.
+    resp = await client.post("/login/code", json={"code": code}, headers=auth)
+    assert resp.status == 409

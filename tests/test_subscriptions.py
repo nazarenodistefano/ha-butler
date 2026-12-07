@@ -235,28 +235,42 @@ async def test_chatgpt_usage_limit_message(hass: HomeAssistant) -> None:
 # Claude subscription through the add-on
 
 
-async def test_hassio_discovery_prefills_addon(hass: HomeAssistant) -> None:
+async def test_hassio_discovery_signs_in_to_claude_without_a_terminal(hass: HomeAssistant) -> None:
     info = HassioServiceInfo(
         config={"host": "abc-ha-butler-claude-code", "port": 8099, "token": "tok"},
         name="HA Butler Claude Code",
         slug="ha_butler_claude_code",
         uuid="1",
     )
-    with patch("custom_components.ha_butler.config_flow.async_check_bridge", return_value={"logged_in": False}):
-        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "hassio"}, data=info)
-        assert result["step_id"] == "claude_code"
-        assert result["data_schema"]({}) == {}  # nothing to type: the add-on filled it in
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-        assert result["errors"] == {"base": "claude_not_logged_in"}
+    cf = "custom_components.ha_butler.config_flow"
+    link = "https://claude.ai/oauth/authorize?state=1"
     with (
-        patch("custom_components.ha_butler.config_flow.async_check_bridge", return_value={"logged_in": True}),
+        patch(f"{cf}.async_check_bridge", return_value={"logged_in": False}),
+        patch(f"{cf}.async_login_start", return_value=link) as start,
+        patch(f"{cf}.async_login_code", side_effect=[False, True]) as code,
         patch("custom_components.ha_butler.async_setup_entry", return_value=True),
     ):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "hassio"}, data=info)
+        assert result["step_id"] == "claude_login"
+        assert result["description_placeholders"]["login_url"] == link
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"code": "wrong"})
+        assert result["errors"] == {"base": "claude_login_failed"}
+        assert start.call_count == 2  # a fresh link after a failed code
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"code": "right"})
+        assert code.call_args.args[1:] == ("http://abc-ha-butler-claude-code:8099", "tok", "right")
+        assert result["step_id"] == "model"
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {"model": ""})
     assert result["data"]["provider"] == "claude_code"
     assert result["data"]["bridge_url"] == "http://abc-ha-butler-claude-code:8099"
     assert result["data"]["bridge_token"] == "tok"
+    assert "code" not in result["data"]
+
+
+async def test_hassio_discovery_already_signed_in_goes_to_model(hass: HomeAssistant) -> None:
+    info = HassioServiceInfo(config={"host": "h", "port": 8099, "token": "tok"}, name="x", slug="x", uuid="1")
+    with patch("custom_components.ha_butler.config_flow.async_check_bridge", return_value={"logged_in": True}):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "hassio"}, data=info)
+    assert result["step_id"] == "model"
 
 
 @pytest.mark.parametrize(
@@ -271,12 +285,17 @@ async def test_claude_code_by_hand_explains_the_addon(hass: HomeAssistant, super
     assert result["type"] == "abort"
     assert result["reason"] == reason
     if supervisor:
-        assert "supervisor_add_addon_repository" in result["description_placeholders"]["repository_link"]
+        assert "supervisor_addon" in result["description_placeholders"]["repository_link"]
 
 
 async def test_claude_code_by_hand_points_to_the_discovered_addon(hass: HomeAssistant) -> None:
     info = HassioServiceInfo(config={"host": "h", "port": 8099, "token": "tok"}, name="x", slug="x", uuid="1")
-    await hass.config_entries.flow.async_init(DOMAIN, context={"source": "hassio"}, data=info)
+    cf = "custom_components.ha_butler.config_flow"
+    with (
+        patch(f"{cf}.async_check_bridge", return_value={"logged_in": False}),
+        patch(f"{cf}.async_login_start", return_value="https://claude.ai/oauth/authorize"),
+    ):
+        await hass.config_entries.flow.async_init(DOMAIN, context={"source": "hassio"}, data=info)
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"provider": "claude_code"})
     assert result["reason"] == "claude_code_discovered"
