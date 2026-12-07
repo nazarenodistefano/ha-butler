@@ -24,6 +24,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_chat)
     websocket_api.async_register_command(hass, ws_approve)
     websocket_api.async_register_command(hass, ws_reset)
+    websocket_api.async_register_command(hass, ws_session)
     websocket_api.async_register_command(hass, ws_info)
     websocket_api.async_register_command(hass, ws_ha_mcp_status)
     websocket_api.async_register_command(hass, ws_ha_mcp_install)
@@ -78,13 +79,46 @@ async def ws_chat(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
     if session is None:
         session = data.new_session(hass, connection.user.id)
     connection.send_result(msg["id"], {"session_id": session.id})
+    connection.send_message(websocket_api.event_message(msg["id"], {"type": "session", "session_id": session.id}))
+    session.begin(msg["message"])
+    _follow(connection, msg["id"], session)
+    # The run is not tied to the page: leaving the panel only stops the updates.
+    hass.async_create_background_task(session.async_run_message(msg["message"]), f"{DOMAIN} chat {session.id}")
+
+
+def _follow(connection: websocket_api.ActiveConnection, msg_id: int, session) -> None:
+    """Send this session's events on a subscription until "done" or unsubscribe."""
+    remove = None
 
     @callback
     def emit(event: dict[str, Any]) -> None:
-        connection.send_message(websocket_api.event_message(msg["id"], event))
+        connection.send_message(websocket_api.event_message(msg_id, event))
+        if event.get("type") == "done" and remove:
+            remove()
 
-    task = hass.async_create_background_task(session.async_send(msg["message"], emit), f"{DOMAIN} chat {session.id}")
-    connection.subscriptions[msg["id"]] = task.cancel
+    connection.subscriptions[msg_id] = remove = session.listen(emit)
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ha_butler/session", vol.Required("session_id"): str})
+@websocket_api.require_admin
+@callback
+def ws_session(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Resume a conversation: send what happened so far, then follow it if running."""
+    data = _data(hass)
+    session = data.sessions.get(msg["session_id"]) if data else None
+    if session is None:
+        connection.send_error(msg["id"], "not_found", "Conversazione non più disponibile")
+        return
+    connection.send_result(msg["id"])
+    connection.send_message(
+        websocket_api.event_message(
+            msg["id"], {"type": "snapshot", "transcript": session.transcript, "busy": session.busy}
+        )
+    )
+    if session.busy:
+        _follow(connection, msg["id"], session)
+    else:
+        connection.send_message(websocket_api.event_message(msg["id"], {"type": "done", "session_id": session.id}))
 
 
 @websocket_api.websocket_command(
