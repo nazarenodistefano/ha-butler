@@ -1,3 +1,5 @@
+<p align="center"><img src="custom_components/ha_butler/brand/icon@2x.png" width="128" alt="HA Butler"></p>
+
 # HA Butler
 
 Un assistente AI che vive dentro Home Assistant. Gli parli dalla barra laterale e lui legge i sensori, crea automazioni e dashboard e ti guida nell'aggiunta dei dispositivi. **Ogni modifica ti viene mostrata prima e si applica solo quando premi "Approva".**
