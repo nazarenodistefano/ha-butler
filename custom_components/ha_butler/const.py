@@ -11,6 +11,7 @@ CONF_CONFIRM_DEVICE_CONTROL = "confirm_device_control"
 CONF_BASE_URL = "base_url"
 CONF_CALLBACK_URL = "callback_url"
 CONF_BRIDGE_URL = "bridge_url"
+CONF_LOGIN_CODE = "code"
 CONF_BRIDGE_TOKEN = "bridge_token"
 CONF_HOST_ID = "host_id"
 CONF_CLIENT_ID = "client_id"
@@ -56,7 +57,7 @@ MCP_PATH = "/api/ha_butler/mcp"
 
 MAX_TOOL_ROUNDS = 25
 APPROVAL_TIMEOUT_SECONDS = 600
-VERSION = "0.2.3"
+VERSION = "0.3.0"
 
 REPOSITORY_URL = "https://github.com/nazarenodistefano/ha-butler"
 # Opens the add-on page in the user's own Home Assistant, adding the repository first

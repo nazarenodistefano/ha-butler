@@ -45,3 +45,11 @@ jobs:
           -t ha-butler-claude-code:ci ha_butler_claude_code
       - name: Check the tools inside the image
         run: docker run --rm --entrypoint sh ha-butler-claude-code:ci -c "ttyd --version && claude --version && python3 -c 'import aiohttp'"
+      - name: The bridge gets a real sign-in link from claude auth login
+        run: |
+          docker run -d --name bridge -e BUTLER_DATA=/tmp/d -p 8099:8099 --entrypoint python3 ha-butler-claude-code:ci /opt/butler/bridge.py
+          for i in $(seq 1 30); do docker exec bridge test -f /tmp/d/bridge_token && break; sleep 1; done
+          token=$(docker exec bridge cat /tmp/d/bridge_token)
+          curl -sf -X POST -H "Authorization: Bearer $token" http://127.0.0.1:8099/login/start | tee /tmp/login.json
+          python3 -c "import json; d=json.load(open('/tmp/login.json')); assert d['ok'] and d['url'].startswith('https://'), d"
+          docker logs bridge

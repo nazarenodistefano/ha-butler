@@ -29,34 +29,38 @@
           "callback_url": "Indirizzo dopo l'accesso"
         }
       },
-      "claude_code": {
-        "title": "Abbonamento Claude",
-        "description": "Ho trovato l'add-on **HA Butler Claude Code**. Se non l'hai ancora fatto, apri l'add-on dalla barra laterale, scrivi `claude auth login` nel terminale e accedi con il tuo account Claude. Poi premi Invia."
-      },
       "model": {
         "title": "Scegli il modello",
         "data": {
           "model": "Modello"
+        }
+      },
+      "claude_login": {
+        "title": "Accedi con il tuo account Claude",
+        "description": "1. [Accedi a Claude]({login_url}) e autorizza HA Butler.\n2. Alla fine claude.ai ti mostra un codice: copialo e incollalo qui sotto.",
+        "data": {
+          "code": "Codice"
         }
       }
     },
     "error": {
       "invalid_auth": "La API key non funziona con questo provider",
       "cannot_connect": "Impossibile raggiungere il server a questo indirizzo",
-      "claude_not_logged_in": "L'add-on è avviato ma Claude Code non ha ancora fatto l'accesso: apri l'add-on ed esegui claude auth login",
       "bad_state": "Questo indirizzo è di un accesso precedente: usa il nuovo link",
       "bad_callback": "Non sembra l'indirizzo dopo l'accesso: copia tutta la barra degli indirizzi",
       "access_denied": "L'accesso non è stato consentito in ChatGPT",
       "no_plan_access": "Questo account ChatGPT non può condividere il piano con le app (serve Go, Plus o Pro)",
       "invalid_grant": "L'accesso è scaduto: usa il nuovo link e riprova",
-      "auth_failed": "Accesso non riuscito, riprova"
+      "auth_failed": "Accesso non riuscito, riprova",
+      "claude_login_failed": "Accesso non riuscito: ho aperto un nuovo link, riprova con il codice nuovo."
     },
     "abort": {
       "single_instance_allowed": "HA Butler è già configurato",
       "already_configured": "HA Butler è già configurato",
-      "claude_code_addon_needed": "Per usare il tuo abbonamento Claude serve l'add-on **HA Butler Claude Code**:\n\n1. [Apri l'add-on HA Butler Claude Code]({repository_link}) (se richiesto, conferma l'aggiunta del repository).\n2. Premi Installa e poi Avvia.\n3. Apri l'add-on, scrivi `claude auth login` e accedi con il tuo account Claude.\n4. Torna in Dispositivi e servizi: HA Butler comparirà tra i dispositivi rilevati, premi Configura.",
+      "claude_code_addon_needed": "Per usare il tuo abbonamento Claude serve l'add-on **HA Butler Claude Code**:\n\n1. [Apri l'add-on HA Butler Claude Code]({repository_link}) (se richiesto, conferma l'aggiunta del repository).\n2. Premi Installa e poi Avvia.\n3. Torna in Dispositivi e servizi: HA Butler comparirà tra i dispositivi rilevati. Premi Configura e accedi al tuo account Claude.",
       "claude_code_needs_supervisor": "L'abbonamento Claude funziona tramite un add-on, disponibile solo con Home Assistant OS o Supervised. Con la tua installazione scegli il piano ChatGPT, un modello locale o una API key.",
-      "claude_code_discovered": "L'add-on HA Butler Claude Code è già stato trovato: completa la configurazione dal riquadro \"Rilevati\" in Dispositivi e servizi."
+      "claude_code_discovered": "L'add-on HA Butler Claude Code è già stato trovato: completa la configurazione dal riquadro \"Rilevati\" in Dispositivi e servizi.",
+      "claude_code_unreachable": "Non riesco a contattare l'add-on HA Butler Claude Code: controlla che sia avviato e riprova."
     }
   },
   "options": {

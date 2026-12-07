@@ -28,7 +28,7 @@ from .chatgpt import (
     new_host_id,
     new_pkce,
 )
-from .claude_code import async_check_bridge
+from .claude_code import async_check_bridge, async_login_code, async_login_start
 from .const import (
     ADDON_REPOSITORY_LINK,
     CONF_ACCOUNT,
@@ -40,6 +40,7 @@ from .const import (
     CONF_CLIENT_ID,
     CONF_CONFIRM_DEVICE_CONTROL,
     CONF_HOST_ID,
+    CONF_LOGIN_CODE,
     CONF_MODEL,
     CONF_PROVIDER,
     DEFAULT_LOCAL_URL,
@@ -236,19 +237,38 @@ class ButlerConfigFlow(ConfigFlow, domain=DOMAIN):
                 description_placeholders={"repository_link": ADDON_REPOSITORY_LINK},
             )
 
+        try:
+            health = await async_check_bridge(self.hass, self._data[CONF_BRIDGE_URL], self._data[CONF_BRIDGE_TOKEN])
+        except Exception:  # noqa: BLE001
+            return self.async_abort(reason="claude_code_unreachable")
+        if health.get("logged_in"):
+            self._models = CLAUDE_CODE_MODELS
+            return await self.async_step_model()
+        return await self.async_step_claude_login()
+
+    async def async_step_claude_login(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Sign in to Claude from here: open the link, paste the code claude.ai shows."""
+        url, token = self._data[CONF_BRIDGE_URL], self._data[CONF_BRIDGE_TOKEN]
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
-                health = await async_check_bridge(self.hass, self._data[CONF_BRIDGE_URL], self._data[CONF_BRIDGE_TOKEN])
+                signed_in = await async_login_code(self.hass, url, token, user_input[CONF_LOGIN_CODE])
             except Exception:  # noqa: BLE001
-                errors["base"] = "cannot_connect"
-            else:
-                if not health.get("logged_in"):
-                    errors["base"] = "claude_not_logged_in"
-                else:
-                    self._models = CLAUDE_CODE_MODELS
-                    return await self.async_step_model()
-        return self.async_show_form(step_id="claude_code", data_schema=vol.Schema({}), errors=errors)
+                signed_in = False
+            if signed_in:
+                self._models = CLAUDE_CODE_MODELS
+                return await self.async_step_model()
+            errors["base"] = "claude_login_failed"
+        try:
+            self._login_url = await async_login_start(self.hass, url, token)
+        except Exception:  # noqa: BLE001
+            return self.async_abort(reason="claude_code_unreachable")
+        return self.async_show_form(
+            step_id="claude_login",
+            data_schema=vol.Schema({vol.Required(CONF_LOGIN_CODE): str}),
+            description_placeholders={"login_url": self._login_url},
+            errors=errors,
+        )
 
     async def async_step_model(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         provider = self._data[CONF_PROVIDER]

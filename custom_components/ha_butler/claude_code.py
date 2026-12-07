@@ -45,6 +45,32 @@ async def async_check_bridge(hass: HomeAssistant, url: str, token: str) -> dict[
         return await resp.json()
 
 
+async def _async_bridge_post(hass: HomeAssistant, url: str, token: str, path: str, body: dict) -> dict[str, Any]:
+    session = async_get_clientsession(hass)
+    async with session.post(
+        f"{url.rstrip('/')}{path}",
+        json=body,
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=aiohttp.ClientTimeout(total=120),
+    ) as resp:
+        if resp.status == 401:
+            raise ProviderError("Token dell'add-on non valido")
+        data = await resp.json(content_type=None)
+        if resp.status >= 400 and resp.status != 409:
+            raise ProviderError(data.get("error") or f"HTTP {resp.status}")
+        return data
+
+
+async def async_login_start(hass: HomeAssistant, url: str, token: str) -> str:
+    """Start the Claude sign-in in the add-on; returns the claude.ai link to open."""
+    return (await _async_bridge_post(hass, url, token, "/login/start", {}))["url"]
+
+
+async def async_login_code(hass: HomeAssistant, url: str, token: str, code: str) -> bool:
+    """Give the add-on the code claude.ai showed; True once signed in."""
+    return bool((await _async_bridge_post(hass, url, token, "/login/code", {"code": code})).get("logged_in"))
+
+
 class ClaudeCodeProvider:
     """Claude Code runs the whole tool loop; we only forward and stream."""
 
