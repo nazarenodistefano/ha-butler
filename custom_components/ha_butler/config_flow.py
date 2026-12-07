@@ -7,8 +7,10 @@ from typing import Any
 
 import probatio as vol
 
+from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
+from homeassistant.helpers.hassio import is_hassio
 from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
@@ -28,6 +30,7 @@ from .chatgpt import (
 )
 from .claude_code import async_check_bridge
 from .const import (
+    ADDON_REPOSITORY_LINK,
     CONF_ACCOUNT,
     CONF_API_KEY,
     CONF_BASE_URL,
@@ -218,31 +221,34 @@ class ButlerConfigFlow(ConfigFlow, domain=DOMAIN):
         return await self.async_step_claude_code()
 
     async def async_step_claude_code(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Confirm the add-on the Supervisor found; it fills in address and token itself."""
+        if CONF_BRIDGE_URL not in self._data:
+            # Started by hand: the add-on has not announced itself (yet).
+            if any(
+                flow["context"].get("source") == config_entries.SOURCE_HASSIO
+                for flow in self._async_in_progress(include_uninitialized=True)
+            ):
+                return self.async_abort(reason="claude_code_discovered")
+            if not is_hassio(self.hass):
+                return self.async_abort(reason="claude_code_needs_supervisor")
+            return self.async_abort(
+                reason="claude_code_addon_needed",
+                description_placeholders={"repository_link": ADDON_REPOSITORY_LINK},
+            )
+
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
-                health = await async_check_bridge(self.hass, user_input[CONF_BRIDGE_URL], user_input[CONF_BRIDGE_TOKEN])
+                health = await async_check_bridge(self.hass, self._data[CONF_BRIDGE_URL], self._data[CONF_BRIDGE_TOKEN])
             except Exception:  # noqa: BLE001
                 errors["base"] = "cannot_connect"
             else:
                 if not health.get("logged_in"):
                     errors["base"] = "claude_not_logged_in"
                 else:
-                    self._data.update(user_input)
                     self._models = CLAUDE_CODE_MODELS
                     return await self.async_step_model()
-        return self.async_show_form(
-            step_id="claude_code",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_BRIDGE_URL, default=self._data.get(CONF_BRIDGE_URL, "")): str,
-                    vol.Required(CONF_BRIDGE_TOKEN, default=self._data.get(CONF_BRIDGE_TOKEN, "")): PASSWORD,
-                }
-            ),
-            errors=errors,
-        )
-
-    # Model, for every provider
+        return self.async_show_form(step_id="claude_code", data_schema=vol.Schema({}), errors=errors)
 
     async def async_step_model(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         provider = self._data[CONF_PROVIDER]

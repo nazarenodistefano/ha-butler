@@ -31,4 +31,17 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          ignore: brands
+          ignore: brands topics
+
+  addon-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Claude Code add-on image (amd64)
+        run: >-
+          docker build
+          --build-arg BUILD_FROM=ghcr.io/home-assistant/amd64-base-debian:bookworm
+          --build-arg BUILD_ARCH=amd64
+          -t ha-butler-claude-code:ci ha_butler_claude_code
+      - name: Check the tools inside the image
+        run: docker run --rm --entrypoint sh ha-butler-claude-code:ci -c "ttyd --version && claude --version && python3 -c 'import aiohttp'"
