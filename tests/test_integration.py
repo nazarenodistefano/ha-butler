@@ -113,7 +113,7 @@ async def _chat_until_approval(client):
 async def test_chat_runs_reads_and_waits_for_approval(hass, hass_ws_client, setup_butler) -> None:
     client = await hass_ws_client(hass)
     events = await _chat_until_approval(client)
-    assert [e["type"] for e in events] == ["text", "tool", "approval_request"]
+    assert [e["type"] for e in events] == ["session", "text", "tool", "approval_request"]
     assert CALLS == [("ha_get_state", {})]  # the write has NOT run yet
     assert events[-1]["tool"] == "ha_config_set_automation"
 
@@ -142,3 +142,44 @@ async def test_rejected_change_never_runs(hass, hass_ws_client, setup_butler) ->
             rest.append(msg["event"])
     assert all(name != "ha_config_set_automation" for name, _ in CALLS)
     assert rest[0] == {"type": "approval_result", "request_id": events[-1]["request_id"], "approved": False}
+
+
+async def test_chat_survives_leaving_the_panel(hass, hass_ws_client, setup_butler) -> None:
+    """Closing the panel stops the updates, not the conversation."""
+    client = await hass_ws_client(hass)
+    events = await _chat_until_approval(client)
+    session_id = events[0]["session_id"]
+    request_id = events[-1]["request_id"]
+    # The panel goes away (page change): unsubscribe.
+    await client.send_json({"id": 2, "type": "unsubscribe_events", "subscription": 1})
+    assert (await client.receive_json())["success"]
+
+    # Coming back: the panel gets the whole conversation and keeps following it.
+    other = await hass_ws_client(hass)
+    await other.send_json({"id": 1, "type": "ha_butler/session", "session_id": session_id})
+    assert (await other.receive_json())["success"]
+    snapshot = (await other.receive_json())["event"]
+    assert snapshot["type"] == "snapshot"
+    assert snapshot["busy"] is True
+    assert [e["type"] for e in snapshot["transcript"]] == ["user", "text", "tool", "approval_request"]
+    assert snapshot["transcript"][0]["text"] == "spegni le luci alle 23"
+
+    await other.send_json({"id": 2, "type": "ha_butler/approve", "request_id": request_id, "approved": True})
+    rest = []
+    while not rest or rest[-1].get("type") != "done":
+        msg = await other.receive_json()
+        if "event" in msg:
+            rest.append(msg["event"])
+    assert ("ha_config_set_automation", {"alias": "Luci 23"}) in CALLS
+    assert [e["type"] for e in rest] == ["approval_result", "tool", "text", "done"]
+
+    # Later the finished conversation is still there.
+    await other.send_json({"id": 3, "type": "ha_butler/session", "session_id": session_id})
+    assert (await other.receive_json())["success"]
+    snapshot = (await other.receive_json())["event"]
+    assert snapshot["busy"] is False
+    assert snapshot["transcript"][-1]["type"] == "text"
+    assert (await other.receive_json())["event"]["type"] == "done"
+
+    await other.send_json({"id": 4, "type": "ha_butler/session", "session_id": "missing"})
+    assert (await other.receive_json())["error"]["code"] == "not_found"

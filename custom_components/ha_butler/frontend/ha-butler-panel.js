@@ -48,6 +48,34 @@ function toYaml(value, indent = "") {
 
 const MANAGE_USAGE_URL = "https://chatgpt.com/";
 const CHATGPT_WELCOME_KEY = "ha-butler-chatgpt-welcome-seen";
+const CHAT_KEY = "ha-butler-chat";
+
+const THINKING = ["Butler sta pensando", "Butler sta controllando la casa"];
+
+function loadChat() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CHAT_KEY) || "{}");
+    return { items: Array.isArray(saved.items) ? saved.items : [], sessionId: saved.sessionId || null };
+  } catch (err) {
+    return { items: [], sessionId: null };
+  }
+}
+
+// Turn the transcript kept by Home Assistant into the panel's items.
+function itemsFromTranscript(transcript) {
+  const items = [];
+  for (const ev of transcript) {
+    if (ev.type === "user") items.push({ kind: "user", text: ev.text });
+    else if (ev.type === "text") items.push({ kind: "assistant", text: ev.text });
+    else if (ev.type === "error") items.push({ kind: "error", text: ev.message });
+    else if (ev.type === "approval_request") items.push({ kind: "approval", id: ev.request_id, tool: ev.tool, args: ev.args });
+    else if (ev.type === "approval_result") {
+      const item = items.find((i) => i.kind === "approval" && i.id === ev.request_id);
+      if (item) item.approved = ev.approved;
+    }
+  }
+  return items;
+}
 
 const TOOL_LABELS = {
   ha_config_set_automation: "Crea o modifica un'automazione",
@@ -68,8 +96,11 @@ class HaButlerPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._items = []; // {kind: user|assistant|tool|approval|error, ...}
-    this._sessionId = null;
+    // The chat is saved in the browser and resumed from Home Assistant,
+    // so it survives switching to another page and back.
+    const saved = loadChat();
+    this._items = saved.items; // {kind: user|assistant|approval|error, ...}
+    this._sessionId = saved.sessionId;
     this._busy = false;
   }
 
@@ -79,6 +110,7 @@ class HaButlerPanel extends HTMLElement {
       this._render();
       this._loadInfo();
       this._loadSetup();
+      this._resume();
     }
     this._syncMenu();
   }
@@ -137,6 +169,12 @@ class HaButlerPanel extends HTMLElement {
         .setup button:disabled { opacity: .6; cursor: default; }
         .setup .err { color: var(--error-color, #db4437); margin-top: 6px; }
         .setup a { color: var(--primary-color); }
+        .thinking { align-self: flex-start; display: flex; align-items: center; gap: 10px; color: var(--secondary-text-color); font-size: 14px; padding: 4px 2px; }
+        .dots { display: inline-flex; gap: 4px; background: var(--card-background-color); box-shadow: var(--ha-card-box-shadow, 0 1px 2px rgba(0,0,0,.15)); border-radius: 12px; padding: 10px 12px; }
+        .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--secondary-text-color); opacity: .35; animation: blink 1.2s infinite ease-in-out; }
+        .dots i:nth-child(2) { animation-delay: .2s; }
+        .dots i:nth-child(3) { animation-delay: .4s; }
+        @keyframes blink { 0%, 80%, 100% { opacity: .35; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
         .empty { color: var(--secondary-text-color); text-align: center; margin-top: 15vh; }
       </style>
       <header>
@@ -272,6 +310,14 @@ class HaButlerPanel extends HTMLElement {
     } else {
       this._log.innerHTML = this._items.map((it) => this._itemHtml(it)).join("");
     }
+    if (this._busy && !this._items.some((i) => i.kind === "approval" && i.approved === undefined && !i.stale)) {
+      const label = THINKING[Math.min(this._steps || 0, THINKING.length - 1)];
+      this._log.insertAdjacentHTML(
+        "beforeend",
+        `<div class="thinking"><span class="dots"><i></i><i></i><i></i></span>${label}…</div>`
+      );
+    }
+    this._save();
     this._log.scrollTop = this._log.scrollHeight;
     this._send.disabled = this._busy;
   }
@@ -282,17 +328,16 @@ class HaButlerPanel extends HTMLElement {
         return `<div class="msg user">${esc(it.text)}</div>`;
       case "assistant":
         return `<div class="msg assistant">${md(it.text)}</div>`;
-      case "tool":
-        return `<div class="tool">⚙ ${esc(it.tool)}</div>`;
       case "error":
         return `<div class="msg error">${esc(it.text)}</div>`;
       case "approval": {
         const label = TOOL_LABELS[it.tool] || "Modifica richiesta";
-        const state =
-          it.approved === undefined
+        const state = it.stale
+          ? `<small>Non più valida: la conversazione è stata interrotta</small>`
+          : it.approved === undefined
             ? `<div class="actions"><button class="ok" data-req="${it.id}" data-ok="1">Approva</button><button class="no" data-req="${it.id}" data-ok="0">Rifiuta</button></div>`
             : `<small>${it.approved ? "Approvata" : "Rifiutata"}</small>`;
-        return `<div class="approval ${it.approved === undefined ? "" : "done"}">
+        return `<div class="approval ${it.approved === undefined && !it.stale ? "" : "done"}">
           <h3>${esc(label)}</h3><small>${esc(it.tool)}</small>
           <pre>${esc(toYaml(it.args).trim())}</pre>${state}</div>`;
       }
@@ -307,12 +352,12 @@ class HaButlerPanel extends HTMLElement {
     this._input.value = "";
     this._items.push({ kind: "user", text });
     this._busy = true;
+    this._steps = 0;
     this._draw();
     try {
       const msg = { type: "ha_butler/chat", message: text };
       if (this._sessionId) msg.session_id = this._sessionId;
-      let unsub;
-      unsub = await this._hass.connection.subscribeMessage((ev) => this._onEvent(ev, () => unsub && unsub()), msg);
+      await this._follow(msg);
     } catch (err) {
       this._items.push({ kind: "error", text: err.message || String(err) });
       this._busy = false;
@@ -320,13 +365,74 @@ class HaButlerPanel extends HTMLElement {
     }
   }
 
+  async _follow(msg) {
+    this._stopFollow();
+    let unsub;
+    let finished = false;
+    const stop = () => {
+      finished = true;
+      if (unsub) unsub();
+      if (this._unsub === unsub) this._unsub = null;
+    };
+    unsub = await this._hass.connection.subscribeMessage((ev) => this._onEvent(ev, stop), msg);
+    if (finished) unsub();
+    else this._unsub = unsub;
+  }
+
+  _stopFollow() {
+    if (this._unsub) {
+      this._unsub();
+      this._unsub = null;
+    }
+  }
+
+  // Leaving the page only stops the updates: Butler keeps working in Home Assistant.
+  disconnectedCallback() {
+    this._stopFollow();
+    this._resumed = false;
+  }
+
+  connectedCallback() {
+    if (this._hass && this._rendered) this._resume();
+  }
+
+  async _resume() {
+    if (this._resumed) return;
+    this._resumed = true;
+    if (!this._sessionId) return;
+    try {
+      await this._follow({ type: "ha_butler/session", session_id: this._sessionId });
+    } catch (err) {
+      // Home Assistant was restarted: keep the messages, start a new conversation.
+      this._sessionId = null;
+      this._busy = false;
+      for (const it of this._items) if (it.kind === "approval" && it.approved === undefined) it.stale = true;
+      this._draw();
+    }
+  }
+
+  _save() {
+    try {
+      localStorage.setItem(CHAT_KEY, JSON.stringify({ sessionId: this._sessionId, items: this._items.slice(-200) }));
+    } catch (err) {
+      // Storage full or disabled: the chat still works, it just is not kept.
+    }
+  }
+
   _onEvent(ev, stop) {
     switch (ev.type) {
+      case "session":
+        this._sessionId = ev.session_id;
+        break;
+      case "snapshot":
+        this._items = itemsFromTranscript(ev.transcript);
+        this._busy = ev.busy;
+        break;
       case "text":
         this._items.push({ kind: "assistant", text: ev.text });
         break;
       case "tool":
-        this._items.push({ kind: "tool", tool: ev.tool });
+        this._steps = (this._steps || 0) + 1;
         break;
       case "approval_request":
         this._items.push({ kind: "approval", id: ev.request_id, tool: ev.tool, args: ev.args });
@@ -358,6 +464,7 @@ class HaButlerPanel extends HTMLElement {
   }
 
   async _reset() {
+    this._stopFollow();
     if (this._sessionId) {
       await this._hass.callWS({ type: "ha_butler/reset", session_id: this._sessionId }).catch(() => {});
     }

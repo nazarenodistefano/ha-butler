@@ -20,6 +20,8 @@ _LOGGER = logging.getLogger(__name__)
 
 Emit = Callable[[dict[str, Any]], None]
 
+TRANSCRIPT_LIMIT = 300
+
 SYSTEM_PROMPT = """Sei HA Butler, l'assistente integrato in Home Assistant.
 Aiuti l'utente a capire e gestire la sua casa: leggere sensori e stati, \
 aggiungere integrazioni e dispositivi, creare e modificare automazioni, \
@@ -87,6 +89,36 @@ class ButlerSession:
         # Set while a message is being handled (used by the MCP endpoint).
         self._toolbox: Toolbox | None = None
         self._emit: Emit | None = None
+        # What the panel shows, kept here so the chat survives a page change.
+        self.transcript: list[dict[str, Any]] = []
+        self.busy = False
+        self._listeners: set[Emit] = set()
+
+    def listen(self, listener: Emit) -> Callable[[], None]:
+        """Receive the events of this conversation until the returned call."""
+        self._listeners.add(listener)
+        return lambda: self._listeners.discard(listener)
+
+    def publish(self, event: dict[str, Any]) -> None:
+        """Record an event in the transcript and pass it to every open panel."""
+        if event.get("type") != "done":
+            self.transcript.append(event)
+            del self.transcript[:-TRANSCRIPT_LIMIT]
+        for listener in list(self._listeners):
+            listener(event)
+
+    def begin(self, text: str) -> None:
+        """Record the user's message before the run starts (not sent to listeners)."""
+        self.transcript.append({"type": "user", "text": text})
+        self.busy = True
+
+    async def async_run_message(self, text: str) -> None:
+        """Handle a message from the panel; it keeps running if the panel closes."""
+        self.busy = True
+        try:
+            await self.async_send(text, self.publish)
+        finally:
+            self.busy = False
 
     async def async_send(self, text: str, emit: Emit) -> None:
         """Handle one user message, streaming events to the panel."""
@@ -102,6 +134,7 @@ class ButlerSession:
             finally:
                 self._toolbox = None
                 self._emit = None
+            self.busy = False
             emit({"type": "done", "session_id": self.id})
 
     async def _run(self, text: str, emit: Emit) -> None:
